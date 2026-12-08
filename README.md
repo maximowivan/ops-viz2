@@ -1,5 +1,8 @@
 # OpsViz 2
 
+- Репозиторий: https://github.com/maximowivan/ops-viz2
+- Релизы (portable zip): https://github.com/maximowivan/ops-viz2/releases
+
 Переписанный с нуля OpsViz: схема потоков операций перекачки из I-OMS (InduSoft)
 и разбор операций по образцу Excel-таблицы «Просмотр операций_v5».
 
