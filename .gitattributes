@@ -1,0 +1,10 @@
+* text=auto
+*.cs text diff=csharp
+*.axaml text
+*.csproj text
+*.sln text eol=crlf
+*.config text
+*.md text
+*.exe binary
+*.pdb binary
+*.zip binary

@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpsViz2.Views.AuditWindow"
+        Title="Аудит отмеченных операций (oms.Audit)"
+        Width="1200" Height="650"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceBrush}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="10,7">
+      <WrapPanel>
+        <Button Content="Сохранить CSV" Click="Export_Click" Padding="10,5" />
+        <Button Content="Копировать" Click="Copy_Click" Padding="10,5" Margin="6,0,0,0" />
+        <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
+      </WrapPanel>
+    </Border>
+    <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+              CanUserSortColumns="True" SelectionMode="Extended"
+              GridLinesVisibility="Horizontal" Background="{StaticResource PanelBrush}"
+              RowBackground="{StaticResource PanelBrush}" FontSize="12" BorderThickness="0">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="TransferId" Binding="{Binding TransferId}" Width="280" />
+        <DataGridTextColumn Header="Время действия" Binding="{Binding ActionTime}" Width="150" />
+        <DataGridTextColumn Header="Действие" Binding="{Binding ActionType}" Width="130" />
+        <DataGridTextColumn Header="Пользователь" Binding="{Binding UserName}" Width="150" />
+        <DataGridTextColumn Header="ObjectId" Binding="{Binding ObjectId}" Width="120" />
+        <DataGridTextColumn Header="Изменения (Changeset)" Binding="{Binding Changeset}" Width="*" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</Window>

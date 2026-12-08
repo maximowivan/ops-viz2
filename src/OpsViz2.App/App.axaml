@@ -1,0 +1,53 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="OpsViz2.App"
+             RequestedThemeVariant="Light">
+  <Application.Resources>
+    <!-- Оранжевый акцент OpsViz: подхватывается Fluent-темой. -->
+    <Color x:Key="SystemAccentColor">#EA580C</Color>
+    <Color x:Key="SystemAccentColorLight1">#F97316</Color>
+    <Color x:Key="SystemAccentColorDark1">#C2410C</Color>
+
+    <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#F5F6F8" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#64748B" />
+    <SolidColorBrush x:Key="BorderBrush2" Color="#E2E8F0" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#EA580C" />
+    <SolidColorBrush x:Key="GoodBrush" Color="#16A34A" />
+    <SolidColorBrush x:Key="BadBrush" Color="#DC2626" />
+    <SolidColorBrush x:Key="MarkedRowBrush" Color="#FFF3B0" />
+    <SolidColorBrush x:Key="DivergedRowBrush" Color="#FDE6E6" />
+
+    <ControlTheme x:Key="CardBorder" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </ControlTheme>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="2,4,0,6" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+      <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+      <Setter Property="FontSize" Value="11.5" />
+    </Style>
+    <Style Selector="Button.toolbar">
+      <Setter Property="Padding" Value="10,5" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+  </Application.Styles>
+</Application>

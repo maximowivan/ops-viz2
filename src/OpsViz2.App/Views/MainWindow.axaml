@@ -1,0 +1,125 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="using:OpsViz2.Controls"
+        xmlns:conv="using:OpsViz2"
+        xmlns:data="using:Avalonia.Data.Converters"
+        x:Class="OpsViz2.Views.MainWindow"
+        x:Name="Root"
+        Title="OpsViz 2 — схема потоков операций"
+        Width="1600" Height="950"
+        WindowState="Maximized"
+        Background="{StaticResource SurfaceBrush}">
+
+  <Window.Resources>
+    <conv:DateOffsetConverter x:Key="DateOffset" />
+
+  </Window.Resources>
+
+  <DockPanel>
+    <!-- ======== верхняя панель ======== -->
+    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="10,7">
+      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Classes="toolbar" Margin="0,0,6,0" Content="⟳ Обновить из базы" Click="LoadFromDb_Click"
+                ToolTip.Tip="Выгрузить операции из I-OMS (тот же SELECT, что кнопка «Операции» в Excel). Период — фильтр сверху; F5." />
+        <Button Classes="toolbar" Margin="0,0,10,0" Content="📂 Открыть файл…" Click="OpenFile_Click"
+                ToolTip.Tip="Открыть Excel-выгрузку (лист «Операции») или CSV, сохраненный этим приложением. Ctrl+O." />
+        <TextBlock Text="{Binding PeriodText}" Classes="muted" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+        <Button Content="‹" Padding="8,4" Click="PrevDay_Click" ToolTip.Tip="Предыдущие операционные сутки" />
+        <DatePicker SelectedDate="{Binding DateFrom, Converter={StaticResource DateOffset}}" Width="118" Margin="4,0,2,0" />
+        <TextBox Text="{Binding TimeFrom}" Width="52" Margin="0,0,6,0" ToolTip.Tip="Время начала (ЧЧ:ММ), по умолчанию 12:00" />
+        <TextBlock Text="—" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <DatePicker SelectedDate="{Binding DateTo, Converter={StaticResource DateOffset}}" Width="118" />
+        <TextBox Text="{Binding TimeTo}" Width="52" Margin="6,0,4,0" ToolTip.Tip="Время конца (ЧЧ:ММ)" />
+        <Button Content="›" Padding="8,4" Click="NextDay_Click" ToolTip.Tip="Следующие операционные сутки" />
+        <Button Content="Сутки" Classes="toolbar" Margin="4,0,10,0" Click="CurrentDay_Click"
+                ToolTip.Tip="Текущие операционные сутки: 12:00:01 — +1 сутки" />
+
+        <TextBlock Text="Продукт:" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
+        <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding SelectedProduct}" Width="160" Margin="0,0,10,0" />
+
+
+        <CheckBox Content="Группировать" IsChecked="{Binding GroupParallel}" Margin="0,0,10,0"
+                  ToolTip.Tip="Склеить параллельные операции одной пары объектов в одну связь (масса ×N)" />
+        <CheckBox Content="Подписи масс" IsChecked="{Binding ShowLabels}" Margin="0,0,10,0" />
+        <CheckBox Content="Весь путь" IsChecked="{Binding ChainHighlight}" Margin="0,0,10,0"
+                  ToolTip.Tip="Подсвечивать весь путь массы, а не только прямых соседей" />
+
+        <TextBlock Text="Поиск:" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
+        <TextBox x:Name="SearchBox" Width="150" Margin="0,0,6,0"
+                 ToolTip.Tip="Поиск объекта по имени: Enter — первый (центрирует), F3 — следующий" />
+        <TextBlock Text="найдено:" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
+        <TextBlock Text="{Binding SearchCount}" Classes="muted" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+        <Button Content="Вписать" Classes="toolbar" Click="Fit_Click" ToolTip.Tip="Уместить схему в окно" />
+        <Button Content="{Binding HiddenText}" IsVisible="{Binding HasHidden}" Classes="toolbar" Margin="6,0,0,0" Click="ShowHidden_Click" ToolTip.Tip="Вернуть на схему спрятанные объекты" />
+        <Button Content="Сброс" Classes="toolbar" Margin="6,0,10,0" Click="Reset_Click"
+                ToolTip.Tip="Сбросить продукт, период и поиск" />
+        <Button Content="Все операции" Classes="toolbar" Margin="0,0,6,0" Click="AllOps_Click"
+                ToolTip.Tip="Таблица всех операций: сортировка, поиск, цветные отметки, выгрузка" />
+        <Button Content="Теги по отметкам" Classes="toolbar" Margin="0,0,6,0" Click="Tags_Click"
+                ToolTip.Tip="Собрать теги и моменты времени по отмеченным операциям (для DataLink/PI)" />
+        <Button Content="Аудит по отметкам" Classes="toolbar" Margin="0,0,6,0" Click="Audit_Click"
+                ToolTip.Tip="История изменений отмеченных операций из oms.Audit" />
+        <Button Content="Помощь" Classes="toolbar" Click="Help_Click" />
+        <ProgressBar IsIndeterminate="True" Width="70" Height="4" Margin="10,0,0,0"
+                     IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+      </WrapPanel>
+    </Border>
+
+    <!-- ======== статус ======== -->
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="10,4">
+      <TextBlock Text="{Binding StatusText}" Classes="muted" TextTrimming="CharacterEllipsis" />
+    </Border>
+
+    <!-- ======== центр ======== -->
+    <Grid ColumnDefinitions="*,5,480">
+      <ctrl:GraphView x:Name="Schema" Grid.Column="0" />
+      <GridSplitter Grid.Column="1" Background="{StaticResource BorderBrush2}" />
+
+      <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1,0,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="10">
+
+            <StackPanel IsVisible="{Binding IsNodeDetails}">
+              <Border Theme="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="{Binding DetailsTitle}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding DetailsStats}" Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Входящие операции" Classes="section" />
+              <ctrl:OperationTable ItemsSource="{Binding IncomingOperations}" MaxHeight="270" />
+              <TextBlock Text="Исходящие операции" Classes="section" />
+              <ctrl:OperationTable ItemsSource="{Binding OutgoingOperations}" MaxHeight="270" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding IsEdgeDetails}">
+              <Border Theme="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="{Binding DetailsTitle}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding DetailsStats}" Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Операции этой связи" Classes="section" />
+              <ctrl:OperationTable ItemsSource="{Binding EdgeOperations}" MaxHeight="520" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding NoSelection}">
+              <Border Theme="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Схема потоков" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Margin="0,6,0,0" Text="Клик по объекту или линии — подсветка пути массы. Двойной клик по объекту — перейти к нему и вписать в окно. Узлы можно двигать, колесо — масштаб, фон — сдвиг. Правый клик по объекту — спрятать/показать только его/цепочку." />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Margin="0,6,0,0" Text="Данные: «Обновить из базы» (I-OMS, тот же SELECT, что в Excel) или «Открыть файл…» (Excel-выгрузка, лист «Операции»). Период по умолчанию — текущие операционные сутки 12:00–12:00; кнопки ‹ › листают сутки." />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Margin="0,6,0,0" Text="Отметки — в окне «Все операции»; по отмеченным операциям собираются теги и аудит." />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

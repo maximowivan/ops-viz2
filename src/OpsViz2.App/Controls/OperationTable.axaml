@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:OpsViz2"
+             x:Class="OpsViz2.Controls.OperationTable">
+  <UserControl.Resources>
+    <conv:MarkTextConverter x:Key="MarkText" />
+    <conv:ShortDateTextConverter x:Key="ShortDate" />
+    <conv:NumberTextConverter x:Key="NumberText" />
+  </UserControl.Resources>
+
+  <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+            CanUserSortColumns="True" CanUserReorderColumns="True"
+            SelectionMode="Extended"
+            GridLinesVisibility="Horizontal"
+            Background="Transparent" BorderThickness="0"
+            ClipboardCopyMode="IncludeHeader"
+            FontSize="11.5"
+            ScrollViewer.HorizontalScrollBarVisibility="Auto"
+            ScrollViewer.VerticalScrollBarVisibility="Auto">
+    <DataGrid.Columns>
+      <DataGridTextColumn Header="" Binding="{Binding Mark, Converter={StaticResource MarkText}, Mode=OneWay}" Width="22" />
+      <DataGridTextColumn Header="Начало" Binding="{Binding Start, Converter={StaticResource ShortDate}, Mode=OneWay}" Width="105" />
+      <DataGridTextColumn Header="Конец" Binding="{Binding End, Converter={StaticResource ShortDate}, Mode=OneWay}" Width="105" />
+      <DataGridTextColumn Header="Источник" Binding="{Binding SourceName, Mode=OneWay}" Width="160" />
+      <DataGridTextColumn Header="Приемник" Binding="{Binding ReceiverName, Mode=OneWay}" Width="160" />
+      <DataGridTextColumn Header="Продукт ист." Binding="{Binding SourceProduct, Mode=OneWay}" Width="130" />
+      <DataGridTextColumn Header="Продукт при." Binding="{Binding ReceiverProduct, Mode=OneWay}" Width="130" />
+      <DataGridTextColumn Header="Масса ист." Binding="{Binding SourceMass, Converter={StaticResource NumberText}, Mode=OneWay}" Width="85" />
+      <DataGridTextColumn Header="Масса при." Binding="{Binding ReceiverMass, Converter={StaticResource NumberText}, Mode=OneWay}" Width="85" />
+      <DataGridTextColumn Header="Тег ист." Binding="{Binding SourceTag, Mode=OneWay}" Width="150" />
+      <DataGridTextColumn Header="Тег при." Binding="{Binding ReceiverTag, Mode=OneWay}" Width="150" />
+      <DataGridTextColumn Header="UID" Binding="{Binding Uid, Mode=OneWay}" Width="230" />
+    </DataGrid.Columns>
+  </DataGrid>
+</UserControl>

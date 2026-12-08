@@ -1,0 +1,78 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="using:OpsViz2"
+        x:Class="OpsViz2.Views.AllOperationsWindow"
+        Title="Все операции"
+        Width="1400" Height="800"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceBrush}">
+  <Window.Resources>
+    <conv:MarkTextConverter x:Key="MarkText" />
+    <conv:ShortDateTextConverter x:Key="ShortDate" />
+    <conv:NumberTextConverter x:Key="NumberText" />
+    <conv:DeltaTextConverter x:Key="DeltaText" />
+    <conv:PercentTextConverter x:Key="PctText" />
+  </Window.Resources>
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="10,7">
+      <WrapPanel VerticalAlignment="Center">
+        <TextBlock Text="Фильтр:" Classes="muted" VerticalAlignment="Center" />
+        <TextBox x:Name="FilterBox" Width="240" Margin="4,0,12,0"
+                 ToolTip.Tip="Быстрый фильтр по объектам, продуктам, тегам и UID" />
+        <TextBlock Text="Цвет:" Classes="muted" VerticalAlignment="Center" />
+        <ComboBox x:Name="ColorBox" Width="120" Margin="4,0,8,0" />
+        <Button Content="Пометить выбранные" Click="Mark_Click" Padding="10,5"
+                ToolTip.Tip="Пометить выбранные строки выбранным цветом (Ctrl/Shift — несколько строк)" />
+        <Button Content="Снять с выбранных" Click="Unmark_Click" Padding="10,5" Margin="6,0,0,0" />
+        <Button Content="Очистить все" Click="ClearMarks_Click" Padding="10,5" Margin="6,0,0,0" />
+        <CheckBox x:Name="OnlyMarkedBox" Content="Только отмеченные" Margin="10,0,0,0" Checked="FilterChanged" Unchecked="FilterChanged" />
+        <TextBlock x:Name="CountText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
+      </WrapPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0" Padding="10,6">
+      <WrapPanel>
+        <Button Content="Собрать теги по отмеченным" Click="Tags_Click" Padding="10,5" />
+        <Button Content="Аудит по отмеченным" Click="Audit_Click" Padding="10,5" Margin="6,0,0,0" />
+        <Button Content="Экспорт видимых в CSV" Click="ExportCsv_Click" Padding="10,5" Margin="6,0,0,0" />
+        <Button Content="Копировать видимые (для Excel)" Click="Copy_Click" Padding="10,5" Margin="6,0,0,0" />
+        <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
+      </WrapPanel>
+    </Border>
+
+    <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+              CanUserSortColumns="True" CanUserReorderColumns="True"
+              SelectionMode="Extended"
+              GridLinesVisibility="Horizontal"
+              Background="{StaticResource PanelBrush}" BorderThickness="0"
+              ClipboardCopyMode="IncludeHeader"
+              FontSize="12">
+      <DataGrid.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="Копировать выделенные строки (для Excel)" Click="CopySelected_Click" />
+          <MenuItem Header="Выделить всё (Ctrl+A)" Click="SelectAll_Click" />
+        </ContextMenu>
+      </DataGrid.ContextMenu>
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="" Binding="{Binding Mark, Converter={StaticResource MarkText}, Mode=OneWay}" Width="28" />
+        <DataGridTextColumn Header="Начало" Binding="{Binding Start, Converter={StaticResource ShortDate}, Mode=OneWay}" Width="112" />
+        <DataGridTextColumn Header="Конец" Binding="{Binding End, Converter={StaticResource ShortDate}, Mode=OneWay}" Width="112" />
+        <DataGridTextColumn Header="Источник" Binding="{Binding SourceName}" Width="220" />
+        <DataGridTextColumn Header="Приемник" Binding="{Binding ReceiverName}" Width="220" />
+        <DataGridTextColumn Header="Продукт ист." Binding="{Binding SourceProduct}" Width="170" />
+        <DataGridTextColumn Header="Продукт при." Binding="{Binding ReceiverProduct}" Width="170" />
+        <DataGridTextColumn Header="Масса ист." Binding="{Binding SourceMass, Converter={StaticResource NumberText}, Mode=OneWay}" Width="95" />
+        <DataGridTextColumn Header="Масса при." Binding="{Binding ReceiverMass, Converter={StaticResource NumberText}, Mode=OneWay}" Width="95" />
+
+
+        <DataGridTextColumn Header="Тег ист." Binding="{Binding SourceTag}" Width="170" />
+        <DataGridTextColumn Header="Тег при." Binding="{Binding ReceiverTag}" Width="170" />
+        <DataGridTextColumn Header="UID" Binding="{Binding Uid}" Width="270" />
+        <DataGridTextColumn Header="Массы по сменам" Binding="{Binding ShiftMasses}" Width="160" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</Window>

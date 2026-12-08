@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpsViz2.Views.TagsWindow"
+        Title="Теги по отмеченным операциям"
+        Width="1100" Height="700"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceBrush}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="10,7">
+      <WrapPanel>
+        <Button Content="Сохранить CSV для DataLink" Click="Export_Click" Padding="10,5" />
+        <Button Content="Копировать (тег;дата;время)" Click="Copy_Click" Padding="10,5" Margin="6,0,0,0" />
+        <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
+      </WrapPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" Padding="10,6"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0">
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Значения PI здесь не читаются (нужен PI SDK/DataLink на рабочей машине). Сохраните CSV и подставьте его в шаблон DataLink: тег + момент времени. Цепочка — как раскрылись связи тегов через операции (аналог findrecursive из VBA)." />
+    </Border>
+    <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+              CanUserSortColumns="True" SelectionMode="Extended"
+              GridLinesVisibility="Horizontal" Background="{StaticResource PanelBrush}"
+              RowBackground="{StaticResource PanelBrush}" FontSize="12" BorderThickness="0">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Тег" Binding="{Binding Tag}" Width="280" />
+        <DataGridTextColumn Header="Момент времени" Binding="{Binding Time}" Width="170" />
+        <DataGridTextColumn Header="Цепочка" Binding="{Binding Chain}" Width="*" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</Window>

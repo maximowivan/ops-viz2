@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OpsViz2.Views.HelpWindow"
+        Title="Помощь — как в Excel, но в OpsViz 2"
+        Width="900" Height="700"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceBrush}">
+  <ScrollViewer Padding="16">
+    <StackPanel Spacing="8">
+      <TextBlock Text="Что умеет OpsViz 2" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock TextWrapping="Wrap" Classes="muted"
+                 Text="Все данные читаются напрямую: из базы I-OMS тем же SELECT, что кнопка «Операции» в Excel, или из Excel-выгрузки (лист «Операции»). Ничего не записывается в базу: в приложении есть только SELECT." />
+
+      <TextBlock Text="Кнопки Excel → OpsViz 2" FontSize="15" FontWeight="SemiBold" Margin="0,10,0,0" />
+      <Grid ColumnDefinitions="260,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,4,0,0">
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="«Операции» (загрузка из базы)" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="0" Grid.Column="1" TextWrapping="Wrap" Text="«Обновить из базы» (F5) или «Открыть файл…» (Ctrl+O). Период — фильтр сверху, по умолчанию текущие операционные сутки 12:00–12:00." />
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="Листание суток (кнопки −1/+1 день)" FontWeight="SemiBold" Margin="0,6,0,0" />
+        <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="Кнопки «‹» и «›» рядом с периодом, «Сутки» — текущие операционные сутки." />
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="Выделение цветом A1 + «Выделить цветом»" FontWeight="SemiBold" Margin="0,6,0,0" />
+        <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="Окно «Все операции»: выберите строки (Ctrl/Shift), цвет и «Пометить выбранные». Пометки видны в таблице и на схеме, живут до перезагрузки данных." />
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="«Теги2» / «Теги»" FontWeight="SemiBold" Margin="0,6,0,0" />
+        <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="«Теги по отметкам»: собирает теги источников/приёмников отмеченных операций, моменты начала/конца (для незакрытых — время формирования) и раскрывает связи тегов через операции. Выгрузите CSV и подставьте в шаблон PI DataLink — значения PI читает DataLink/PI SDK на рабочей машине." />
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="«Аудит»" FontWeight="SemiBold" Margin="0,6,0,0" />
+        <TextBlock Grid.Row="4" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="«Аудит по отметкам»: кто и когда менял операции (oms.Audit), включая ручной ввод масс и закрытие. Нужен доступ на чтение к iomsdb.oms.Audit." />
+        <TextBlock Grid.Row="5" Grid.Column="0" Text="«Тренд» (PI ProcessBook)" FontWeight="SemiBold" Margin="0,6,0,0" />
+        <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="Не переносится: требует PI ProcessBook/PDI. Вместо него — выгрузка тегов из окна «Теги по отметкам» с готовыми моментами времени." />
+        <TextBlock Grid.Row="6" Grid.Column="0" Text="«Резервуары» (мнемосхемы парков)" FontWeight="SemiBold" Margin="0,6,0,0" />
+        <TextBlock Grid.Row="6" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="Не переносится: это внешние PDI-схемы ProcessBook." />
+        <TextBlock Grid.Row="7" Grid.Column="0" Text="«Помощь»" FontWeight="SemiBold" Margin="0,6,0,0" />
+        <TextBlock Grid.Row="7" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" Text="Это окно." />
+      </Grid>
+
+      <TextBlock Text="Что нового относительно старой программы" FontSize="15" FontWeight="SemiBold" Margin="0,10,0,0" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="Схема рисуется на современном UI, фильтры сохраняются, добавлены цветные отметки, сбор тегов и аудит по ним, экспорт CSV, горячие клавиши F5/Ctrl+O, поиск с подсветкой и переходом. Данные читаются быстрее: xlsx через ExcelDataReader, база — параметризованный SQL." />
+    </StackPanel>
+  </ScrollViewer>
+</Window>
