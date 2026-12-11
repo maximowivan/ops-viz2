@@ -19,6 +19,11 @@ internal static class Program
         if (args.Length >= 2 && args[0] == "--selftest")
             return SelfTest.Run(args[1], args.Length >= 3 ? args[2] : null);
 
+        // Диагностика рабочей машины: ОС, папка настроек, обе попытки подключения
+        // к базе, чтение последнего файла. Пишет отчёт и открывает папку с ним.
+        if (args.Length >= 1 && args[0] == "--diagnose")
+            return Diagnostics.Run(args.Length >= 2 ? args[1] : null);
+
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return 0;
     }

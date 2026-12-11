@@ -1,164 +1,147 @@
-using System.Data;
+using System.Text;
 using Microsoft.Data.SqlClient;
 using OpsViz2.Core.Models;
 
 namespace OpsViz2.Core.Import;
 
+/// <summary>Обе попытки подключения не удались; в тексте — причины каждой.</summary>
+public sealed class DatabaseLoadException : Exception
+{
+    public IReadOnlyList<string> Attempts { get; }
+
+    public DatabaseLoadException(IReadOnlyList<string> attempts)
+        : base("Не удалось загрузить операции из базы:" + Environment.NewLine + string.Join(Environment.NewLine, attempts))
+    {
+        Attempts = attempts;
+    }
+}
+
 /// <summary>
-/// Прямая выгрузка операций из I-OMS (iomsdb, таблица oms.Transfer) — тот же
-/// запрос, что кнопка «Операции» в Excel, но параметризованный и без Excel.
-/// Только SELECT: приложение физически не может изменить базу.
+/// Прямая выгрузка операций из I-OMS (iomsdb, oms.Transfer). Только SELECT.
+/// Сначала пробуем SqlClient (Microsoft.Data.SqlClient), при ошибке — OLE DB
+/// с провайдером SQLOLEDB: он стоит на рабочих машинах вместе с Excel и
+/// переживает старые настройки TLS/сертификата, на которых спотыкается SqlClient.
 /// </summary>
 public static class SqlTransferLoader
 {
     public const int CommandTimeoutSec = 200;
 
-    /// <summary>Проверенная на предприятии строка (Windows-авторизация, без пароля).</summary>
+    /// <summary>
+    /// Проверенная на предприятии строка. Encrypt=False/TrustServerCertificate —
+    /// обязательны для старого SQL Server (иначе Microsoft.Data.SqlClient падает
+    /// на самоподписанном сертификате при Encrypt=True по умолчанию).
+    /// </summary>
     public const string DefaultConnectionString =
-        "Data Source=PISQL3;Initial Catalog=iomsdb;Integrated Security=SSPI";
-
-    private const string TransferSql = """
-        SELECT oms.Transfer.TransferUID, oms.Transfer.StartTime, oms.Transfer.EndTime,
-               ObjectSource.ObjectName AS SourceName, ObjectDestination.ObjectName AS DestinationName,
-               ProductSource.ProductName AS SourceProduct, ProductDestination.ProductName AS DestProduct,
-               oms.Transfer.SourceFlow, oms.Transfer.DestFlow,
-               oms.Transfer.SourceMass, oms.Transfer.DestinationMass, oms.Transfer.ShiftMasses,
-               oms.Transfer.SourceTagMass, oms.Transfer.DestTagMass,
-               oms.Transfer.SourceMassManualInput, oms.Transfer.DestinationMassManualInput
-        FROM oms.Transfer
-        INNER JOIN oms.Object AS ObjectSource ON oms.Transfer.SourceUID = ObjectSource.ObjectUID
-        INNER JOIN oms.Object AS ObjectDestination ON oms.Transfer.DestinationUID = ObjectDestination.ObjectUID
-        LEFT OUTER JOIN oms.Product AS ProductDestination ON oms.Transfer.DestProductUID = ProductDestination.ProductUID
-        LEFT OUTER JOIN oms.Product AS ProductSource ON oms.Transfer.SourceProductUID = ProductSource.ProductUID
-        WHERE (ObjectSource.ObjectName <> ObjectDestination.ObjectName)
-          AND oms.Transfer.StartTime >= @startTime AND oms.Transfer.StartTime <= @endTime
-          AND (oms.Transfer.EndTime <= @endTime OR oms.Transfer.EndTime IS NULL)
-        ORDER BY oms.Transfer.StartTime, oms.Transfer.EndTime
-        """;
+        "Data Source=PISQL3;Initial Catalog=iomsdb;Integrated Security=SSPI;Encrypt=False;TrustServerCertificate=True";
 
     public static void TestConnection(string connectionString)
     {
-        using var connection = new SqlConnection(connectionString);
+        using var connection = new SqlConnection(NormalizeConnectionString(connectionString));
         connection.Open();
     }
 
+    /// <summary>Версия сервера через SqlClient (для диагностики).</summary>
+    public static string QueryServerVersion(string connectionString)
+    {
+        using var connection = new SqlConnection(NormalizeConnectionString(connectionString));
+        connection.Open();
+        using var command = new SqlCommand("SELECT @@VERSION", connection) { CommandTimeout = 30 };
+        return Convert.ToString(command.ExecuteScalar()) ?? "";
+    }
+
+    /// <summary>Проверка через OLE DB (SQLOLEDB) — второй путь подключения.</summary>
+    public static void TestOleDbConnection(string connectionString) => OleDbTransferLoader.TestConnection(connectionString);
+
     /// <summary>
-    /// Excel хранит OLEDB-строку «Provider=SQLOLEDB;...»; SqlClient такой префикс
-    /// не понимает — вырезаем, остальное (Data Source, Initial Catalog, Integrated Security).
+    /// Excel хранит OLEDB-строку «Provider=SQLOLEDB;...». Provider убираем,
+    /// а для совместимости со старым сервером добавляем Encrypt=False и
+    /// TrustServerCertificate=True, если их нет в строке явно.
     /// </summary>
     public static string NormalizeConnectionString(string? raw)
     {
         var text = (raw ?? "").Trim();
+
         var provider = text.IndexOf("Provider=", StringComparison.OrdinalIgnoreCase);
         if (provider >= 0)
         {
             var end = text.IndexOf(';', provider);
-            if (end >= 0) text = (text[..provider] + text[(end + 1)..]).TrimStart(' ', ';');
+            text = (end >= 0 ? text[..provider] + text[(end + 1)..] : text[..provider]).TrimStart(' ', ';').Trim();
         }
-        return text.Trim();
+
+        if (text.Length == 0) return DefaultConnectionString;
+
+        if (!HasKey(text, "Encrypt")) text = text.TrimEnd(';') + ";Encrypt=False";
+        if (!HasKey(text, "TrustServerCertificate")) text = text.TrimEnd(';') + ";TrustServerCertificate=True";
+        return text;
     }
 
+    private static bool HasKey(string connectionString, string key) =>
+        connectionString.Split(';')
+            .Select(part => part.Trim())
+            .Any(part => part.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase));
+
     public static List<Operation> Load(DateRange range, string connectionString, CancellationToken cancellationToken = default)
+    {
+        var normalized = NormalizeConnectionString(connectionString);
+        var attempts = new List<string>();
+        try
+        {
+            return LoadViaSqlClient(range, normalized, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            attempts.Add("1) SqlClient: " + Flatten(ex));
+        }
+
+        try
+        {
+            return OleDbTransferLoader.Load(range, normalized, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            attempts.Add("2) OLE DB (SQLOLEDB): " + Flatten(ex));
+        }
+
+        throw new DatabaseLoadException(attempts);
+    }
+
+    private static string Flatten(Exception ex) => ex.GetBaseException().Message.Replace(Environment.NewLine, " ").Trim();
+
+    private static List<Operation> LoadViaSqlClient(DateRange range, string connectionString, CancellationToken cancellationToken)
     {
         var list = new List<Operation>();
         using var connection = new SqlConnection(connectionString);
         connection.Open();
-        using var command = new SqlCommand(TransferSql, connection) { CommandTimeout = CommandTimeoutSec };
-        command.Parameters.Add("@startTime", SqlDbType.DateTime).Value = range.From;
-        command.Parameters.Add("@endTime", SqlDbType.DateTime).Value = range.To;
+        using var command = new SqlCommand(TransferQuery.Sql, connection) { CommandTimeout = CommandTimeoutSec };
+        command.Parameters.Add(new SqlParameter("@startTime", System.Data.SqlDbType.DateTime) { Value = range.From });
+        command.Parameters.Add(new SqlParameter("@endTime", System.Data.SqlDbType.DateTime) { Value = range.To });
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var operation = Map(reader);
+            var operation = TransferQuery.Map(reader);
             if (operation is not null) list.Add(operation);
         }
         return list;
     }
 
-    private static string Text(object value) => value is null or DBNull ? "" : Convert.ToString(value) ?? "";
-
-    private static Operation? Map(IDataRecord row)
+    /// <summary>Строка подключения для OLE DB из обычной (SqlClient) строки.</summary>
+    public static string BuildOleDbConnectionString(string connectionString)
     {
-        var sourceName = Text(row["SourceName"]);
-        var destinationName = Text(row["DestinationName"]);
-        if (string.IsNullOrWhiteSpace(sourceName) || string.IsNullOrWhiteSpace(destinationName)) return null;
-
-        var sourceProduct = Text(row["SourceProduct"]);
-        var sourceFlow = Text(row["SourceFlow"]);
-        var destProduct = Text(row["DestProduct"]);
-        var destFlow = Text(row["DestFlow"]);
-
-        var sourceMass = NullableDouble(row["SourceMass"]) ?? 0;
-        var destMass = NullableDouble(row["DestinationMass"]) ?? 0;
-        var sourceManual = NullableDouble(row["SourceMassManualInput"]) ?? -1;
-        var destManual = NullableDouble(row["DestinationMassManualInput"]) ?? -1;
-
-        // Отрицательная приборная масса = «нет данных»; ручной ввод действует только > 0.
-        double? autoSource = sourceMass < 0 ? null : sourceMass;
-        double? autoDest = destMass < 0 ? null : destMass;
-        double? manualSource = sourceManual > 0 ? sourceManual : null;
-        double? manualDest = destManual > 0 ? destManual : null;
-
-        var start = NullableDate(row["StartTime"]);
-        var end = NullableDate(row["EndTime"]);
-
-        return new Operation
+        var builder = new SqlConnectionStringBuilder(NormalizeConnectionString(connectionString));
+        var sb = new StringBuilder("Provider=SQLOLEDB;");
+        if (!string.IsNullOrWhiteSpace(builder.DataSource)) sb.Append("Data Source=").Append(builder.DataSource).Append(';');
+        if (!string.IsNullOrWhiteSpace(builder.InitialCatalog)) sb.Append("Initial Catalog=").Append(builder.InitialCatalog).Append(';');
+        if (builder.IntegratedSecurity)
         {
-            SourceName = sourceName.Trim(),
-            ReceiverName = destinationName.Trim(),
-            Start = start ?? DateTime.MinValue,
-            End = end,
-            SourceProduct = CleanProduct(sourceProduct, sourceFlow),
-            ReceiverProduct = CleanProduct(destProduct, destFlow),
-            SourceMass = manualSource ?? autoSource,
-            ReceiverMass = manualDest ?? autoDest,
-            ManualSourceMass = manualSource,
-            ManualReceiverMass = manualDest,
-            Uid = CleanText(row["TransferUID"]),
-            SourceTag = CleanText(row["SourceTagMass"]),
-            ReceiverTag = CleanText(row["DestTagMass"]),
-            ShiftMasses = CleanText(row["ShiftMasses"])
-        };
-    }
-
-    private static string? CleanProduct(string product, string flow)
-    {
-        var text = flow.Length > 0
-            ? (product.Length > 0 ? product + ". " + flow : flow)
-            : product;
-        return string.IsNullOrWhiteSpace(text) ? null : text;
-    }
-
-    private static string? CleanText(object value)
-    {
-        var text = Text(value);
-        return string.IsNullOrWhiteSpace(text) ? null : text;
-    }
-
-    private static double? NullableDouble(object value)
-    {
-        if (value is null or DBNull) return null;
-        try
-        {
-            return Convert.ToDouble(value);
+            sb.Append("Integrated Security=SSPI;");
         }
-        catch
+        else if (!string.IsNullOrWhiteSpace(builder.UserID))
         {
-            return null;
+            sb.Append("User ID=").Append(builder.UserID).Append(';');
+            sb.Append("Password=").Append(builder.Password).Append(';');
         }
-    }
-
-    private static DateTime? NullableDate(object value)
-    {
-        if (value is null or DBNull) return null;
-        try
-        {
-            return Convert.ToDateTime(value);
-        }
-        catch
-        {
-            return null;
-        }
+        sb.Append("Connect Timeout=").Append(builder.ConnectTimeout > 0 ? builder.ConnectTimeout : 30).Append(';');
+        return sb.ToString();
     }
 }

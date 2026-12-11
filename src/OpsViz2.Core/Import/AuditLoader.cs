@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.OleDb;
 using Microsoft.Data.SqlClient;
 using OpsViz2.Core.Models;
 
@@ -12,14 +14,14 @@ public sealed record AuditEntry(
     string Changeset);
 
 /// <summary>
-/// История изменений операций: таблица oms.Audit в iomsdb (кто и когда менял
-/// операцию, ввод масс вручную, закрытие и т. п.) — как кнопка «Аудит» в Excel.
+/// История изменений операций: oms.Audit в iomsdb — как кнопка «Аудит» в Excel.
+/// SqlClient, при неудаче — OLE DB (SQLOLEDB), как и выгрузка операций.
 /// </summary>
 public static class AuditLoader
 {
     private const int ChunkSize = 300;
 
-    private const string AuditSqlTemplate = """
+    private const string AuditSql = """
         SELECT [TransferId], [ActionTime], [ActionType], [UserName], [ObjectId],
                CAST([Changeset] AS varchar(max)) AS [Changeset]
         FROM [iomsdb].[oms].[Audit]
@@ -27,7 +29,6 @@ public static class AuditLoader
         ORDER BY [ActionTime]
         """;
 
-    /// <summary>UID операций из Excel/базы (могут быть в фигурных скобках) → записи аудита.</summary>
     public static List<AuditEntry> Load(IReadOnlyCollection<string> uids, string connectionString,
         CancellationToken cancellationToken = default)
     {
@@ -39,40 +40,82 @@ public static class AuditLoader
         var result = new List<AuditEntry>();
         if (clean.Count == 0) return result;
 
+        var normalized = SqlTransferLoader.NormalizeConnectionString(connectionString);
+        var attempts = new List<string>();
+        try
+        {
+            return LoadViaSqlClient(clean, normalized, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            attempts.Add("1) SqlClient: " + ex.GetBaseException().Message.Replace(Environment.NewLine, " ").Trim());
+        }
+
+        try
+        {
+            return LoadViaOleDb(clean, normalized, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            attempts.Add("2) OLE DB (SQLOLEDB): " + ex.GetBaseException().Message.Replace(Environment.NewLine, " ").Trim());
+        }
+
+        throw new DatabaseLoadException(attempts);
+    }
+
+    private static List<AuditEntry> LoadViaSqlClient(List<string> uids, string connectionString, CancellationToken ct)
+    {
+        var result = new List<AuditEntry>();
         using var connection = new SqlConnection(connectionString);
         connection.Open();
 
-        foreach (var chunk in clean.Chunk(ChunkSize))
+        foreach (var chunk in uids.Chunk(ChunkSize))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var parameters = new List<SqlParameter>();
-            var placeholders = new List<string>();
-            for (var i = 0; i < chunk.Length; i++)
-            {
-                var name = "@id" + i;
-                placeholders.Add(name);
-                parameters.Add(new SqlParameter(name, System.Data.SqlDbType.NVarChar, 100) { Value = chunk[i] });
-            }
-
-            var converted = string.Join(", ", placeholders.Select(p => $"TRY_CONVERT(uniqueidentifier, {p})"));
-            var sql = string.Format(AuditSqlTemplate, converted);
+            ct.ThrowIfCancellationRequested();
+            var parameters = chunk.Select((uid, i) => new SqlParameter("@id" + i, SqlDbType.NVarChar, 100) { Value = uid }).ToList();
+            var converted = string.Join(", ", parameters.Select(p => $"TRY_CONVERT(uniqueidentifier, {p.ParameterName})"));
+            var sql = string.Format(AuditSql, converted);
 
             using var command = new SqlCommand(sql, connection) { CommandTimeout = SqlTransferLoader.CommandTimeoutSec };
             command.Parameters.AddRange(parameters.ToArray());
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                result.Add(new AuditEntry(
-                    Text(reader["TransferId"]),
-                    Date(reader["ActionTime"]),
-                    Text(reader["ActionType"]),
-                    Text(reader["UserName"]),
-                    Text(reader["ObjectId"]),
-                    Text(reader["Changeset"])));
-            }
+            ReadEntries(command, result);
         }
-
         return result;
+    }
+
+    private static List<AuditEntry> LoadViaOleDb(List<string> uids, string connectionString, CancellationToken ct)
+    {
+        var result = new List<AuditEntry>();
+        using var connection = new OleDbConnection(SqlTransferLoader.BuildOleDbConnectionString(connectionString));
+        connection.Open();
+
+        foreach (var chunk in uids.Chunk(ChunkSize))
+        {
+            ct.ThrowIfCancellationRequested();
+            var parameters = chunk.Select((uid, i) => new OleDbParameter("id" + i, OleDbType.VarWChar) { Value = uid }).ToList();
+            var converted = string.Join(", ", parameters.Select(p => $"TRY_CONVERT(uniqueidentifier, ?)"));
+            var sql = string.Format(AuditSql, converted);
+
+            using var command = new OleDbCommand(sql, connection) { CommandTimeout = SqlTransferLoader.CommandTimeoutSec };
+            foreach (var parameter in parameters) command.Parameters.Add(parameter);
+            ReadEntries(command, result);
+        }
+        return result;
+    }
+
+    private static void ReadEntries(IDbCommand command, List<AuditEntry> target)
+    {
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            target.Add(new AuditEntry(
+                Text(reader["TransferId"]),
+                Date(reader["ActionTime"]),
+                Text(reader["ActionType"]),
+                Text(reader["UserName"]),
+                Text(reader["ObjectId"]),
+                Text(reader["Changeset"])));
+        }
     }
 
     private static string Text(object value) => value is null or DBNull ? "" : Convert.ToString(value) ?? "";

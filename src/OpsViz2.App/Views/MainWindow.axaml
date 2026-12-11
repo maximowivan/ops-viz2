@@ -62,6 +62,12 @@
                 ToolTip.Tip="Собрать теги и моменты времени по отмеченным операциям (для DataLink/PI)" />
         <Button Content="Аудит по отметкам" Classes="toolbar" Margin="0,0,6,0" Click="Audit_Click"
                 ToolTip.Tip="История изменений отмеченных операций из oms.Audit" />
+        <Button Content="БД…" Classes="toolbar" Margin="0,0,6,0" Click="DbSettings_Click"
+                ToolTip.Tip="Строка подключения к I-OMS и проверка подключения (SqlClient и OLE DB)" />
+        <Button Content="Диагностика" Classes="toolbar" Margin="0,0,6,0" Click="Diagnostics_Click"
+                ToolTip.Tip="Собрать отчёт о машине и подключении, открыть папку с ним" />
+        <Button Content="Журнал" Classes="toolbar" Margin="0,0,6,0" Click="Logs_Click"
+                ToolTip.Tip="Открыть папку с журналами: startup.log, db-errors.log, crash.log" />
         <Button Content="Помощь" Classes="toolbar" Click="Help_Click" />
         <ProgressBar IsIndeterminate="True" Width="70" Height="4" Margin="10,0,0,0"
                      IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />

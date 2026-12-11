@@ -7,6 +7,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>OpsViz2.Core</RootNamespace>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- System.Data.OleDb помечен как Windows-only; приложение и есть Windows-only. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,6 +17,8 @@
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
     <!-- Прямой SQL к I-OMS (SELECT + Audit), TDS без ODBC-драйверов. -->
     <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <!-- Второй путь к базе: SQLOLEDB есть на рабочих машинах (Excel/ADODB). -->
+    <PackageReference Include="System.Data.OleDb" Version="8.0.0" />
   </ItemGroup>
 
 </Project>

@@ -19,6 +19,10 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = _vm;
 
+        var version = typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "?";
+        Title = $"OpsViz 2 v{version} — схема потоков операций";
+        _vm.DatabaseError += text => ShowError("Ошибка подключения к базе", text);
+
         _vm.GraphChanged += OnGraphChanged;
         _vm.SelectionChanged += () => Schema.SetSelection(_vm.SelectedNode, _vm.SelectedEdge);
         _vm.OptionsChanged += () => Schema.SetOptions(_vm.ShowLabels, _vm.ChainHighlight);
@@ -170,5 +174,42 @@ public partial class MainWindow : Window
         }
         _helpWindow.Show();
         _helpWindow.Activate();
+    }
+
+    // ---------- диагностика и подключение ----------
+
+    private void DbSettings_Click(object? sender, RoutedEventArgs e)
+    {
+        var window = new DbSettingsWindow(_vm);
+        window.Show();
+        window.Activate();
+    }
+
+    private async void Diagnostics_Click(object? sender, RoutedEventArgs e)
+    {
+        var path = Path.Combine(Core.Config.AppSettings.DataDirectory, "diagnose.txt");
+        await Task.Run(() => Diagnostics.Run(path));
+        var text = File.Exists(path) ? File.ReadAllText(path) : "Отчёт не создан.";
+        ShowError("Диагностика сохранена: " + path, text);
+    }
+
+    private void Logs_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start("explorer.exe", Core.Config.AppSettings.DataDirectory);
+        }
+        catch
+        {
+            // не критично
+        }
+    }
+
+    private void ShowError(string title, string details)
+    {
+        var dialog = new ErrorDialog();
+        dialog.SetContent(title, details);
+        dialog.Show();
+        dialog.Activate();
     }
 }

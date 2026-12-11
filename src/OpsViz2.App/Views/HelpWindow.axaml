@@ -33,6 +33,7 @@
 
       <TextBlock Text="Что нового относительно старой программы" FontSize="15" FontWeight="SemiBold" Margin="0,10,0,0" />
       <TextBlock TextWrapping="Wrap" Classes="muted" Text="Схема рисуется на современном UI, фильтры сохраняются, добавлены цветные отметки, сбор тегов и аудит по ним, экспорт CSV, горячие клавиши F5/Ctrl+O, поиск с подсветкой и переходом. Данные читаются быстрее: xlsx через ExcelDataReader, база — параметризованный SQL." />
-    </StackPanel>
-  </ScrollViewer>
+      <TextBlock Text="Если база не подключается" FontSize="15" FontWeight="SemiBold" Margin="0,10,0,0" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="Кнопка «БД…» — строка подключения и проверка обоими провайдерами (SqlClient и OLE DB). Ошибка подключения показывается в окне с кнопкой «Копировать текст» и пишется в db-errors.log. Кнопка «Диагностика» собирает отчёт о машине и подключении в %AppData%\OpsViz2\diagnose.txt, кнопка «Журнал» открывает папку с логами (startup.log, db-errors.log, crash.log)." />
+    </StackPanel>  </ScrollViewer>
 </Window>

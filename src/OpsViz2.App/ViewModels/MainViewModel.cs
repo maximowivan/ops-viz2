@@ -60,6 +60,8 @@ public partial class MainViewModel : ObservableObject
     public event Action? SelectionChanged;
     public event Action? OptionsChanged;
     public event Action? MarksChanged;
+    /// <summary>Ошибка подключения к базе с подробным текстом (показывается в окне).</summary>
+    public event Action<string>? DatabaseError;
 
     [ObservableProperty] private string _statusText = "Готово. Загрузите операции из базы или из Excel-выгрузки.";
     [ObservableProperty] private string _periodText = "";
@@ -205,9 +207,17 @@ public partial class MainViewModel : ObservableObject
             }
             ApplyLoaded(operations, "база " + range);
         }
+        catch (DatabaseLoadException ex)
+        {
+            LogDatabaseError(ex.Message);
+            StatusText = "Не удалось подключиться к базе — подробности в окне ошибки.";
+            DatabaseError?.Invoke(ex.Message);
+        }
         catch (Exception ex)
         {
+            LogDatabaseError(ex.ToString());
             StatusText = "Ошибка загрузки из базы: " + ex.Message;
+            DatabaseError?.Invoke("Ошибка загрузки из базы:" + Environment.NewLine + ex);
         }
         finally
         {
@@ -534,6 +544,72 @@ public partial class MainViewModel : ObservableObject
     }
 
     public AppSettings Settings => _settings;
+
+    /// <summary>Итоговая строка подключения (с учётом sql.txt и значений по умолчанию).</summary>
+    public string EffectiveConnectionString => _settings.ResolveConnectionString();
+
+    public string SettingsDirectory => AppSettings.DataDirectory;
+
+    /// <summary>Сохранить строку подключения (пустая — вернуть значение по умолчанию).</summary>
+    public void SaveConnectionString(string? connectionString)
+    {
+        _settings.ConnectionString = string.IsNullOrWhiteSpace(connectionString)
+            ? null
+            : connectionString.Trim();
+        _settings.Save();
+    }
+
+    /// <summary>Проверка подключения обоими провайдерами; возвращает текст отчёта.</summary>
+    public async Task<string> TestConnectionsAsync(string connectionString)
+    {
+        var normalized = SqlTransferLoader.NormalizeConnectionString(connectionString);
+        return await Task.Run(() =>
+        {
+            var report = new System.Text.StringBuilder();
+            report.AppendLine("Строка: " + normalized);
+
+            try
+            {
+                SqlTransferLoader.TestConnection(normalized);
+                var version = SqlTransferLoader.QueryServerVersion(normalized);
+                report.AppendLine("SqlClient: OK — " + version.Replace(Environment.NewLine, " ").Trim());
+            }
+            catch (Exception ex)
+            {
+                report.AppendLine("SqlClient: ОШИБКА — " + ex.GetBaseException().Message);
+            }
+
+            try
+            {
+                OleDbTransferLoader.TestConnection(normalized);
+                var version = OleDbTransferLoader.QueryServerVersion(normalized);
+                report.AppendLine("OLE DB (SQLOLEDB): OK — " + version.Replace(Environment.NewLine, " ").Trim());
+            }
+            catch (Exception ex)
+            {
+                report.AppendLine("OLE DB (SQLOLEDB): ОШИБКА — " + ex.GetBaseException().Message);
+            }
+
+            return report.ToString();
+        });
+    }
+
+    /// <summary>Журнал ошибок подключения — чтобы можно было прислать текст.</summary>
+    private static void LogDatabaseError(string text)
+    {
+        try
+        {
+            var path = Path.Combine(AppSettings.DataDirectory, "db-errors.log");
+            var separator = new string('-', 60);
+            File.AppendAllText(path,
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}{Environment.NewLine}{text}{Environment.NewLine}{separator}{Environment.NewLine}",
+                new System.Text.UTF8Encoding(false));
+        }
+        catch
+        {
+            // журнал не критичен
+        }
+    }
 
     public void SaveSettings() => _settings.Save();
 

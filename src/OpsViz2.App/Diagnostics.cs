@@ -1,0 +1,160 @@
+using System.Text;
+using OpsViz2.Core.Config;
+using OpsViz2.Core.Graph;
+using OpsViz2.Core.Import;
+
+namespace OpsViz2;
+
+/// <summary>
+/// Диагностика для рабочей машины: версия ОС и программы, права на папку настроек,
+/// строка подключения, обе попытки подключения к БД (SqlClient и OLE DB),
+/// чтение последнего Excel-файла и построение схемы. Запуск:
+/// OpsViz2.exe --diagnose [файл-отчета]
+/// </summary>
+internal static class Diagnostics
+{
+    public static int Run(string? outputPath)
+    {
+        var report = new StringBuilder();
+        var code = 0;
+        try
+        {
+            var version = typeof(Diagnostics).Assembly.GetName().Version?.ToString() ?? "?";
+            report.AppendLine("OpsViz 2 — диагностика");
+            report.AppendLine("Версия программы: " + version);
+            report.AppendLine("ОС: " + Environment.OSVersion);
+            report.AppendLine("64-bit OS: " + Environment.Is64BitOperatingSystem + ", процесс 64-bit: " + Environment.Is64BitProcess);
+            report.AppendLine("Текущая культура: " + System.Globalization.CultureInfo.CurrentCulture.Name);
+            report.AppendLine(".NET: " + Environment.Version);
+            report.AppendLine("Exe: " + Environment.ProcessPath);
+            report.AppendLine("Папка настроек: " + AppSettings.DataDirectory);
+
+            var settingsPath = AppSettings.SettingsPath;
+            report.AppendLine("settings.json: " + (File.Exists(settingsPath) ? settingsPath : "нет"));
+            var sqlOverride = Path.Combine(AppSettings.DataDirectory, "sql.txt");
+            report.AppendLine("sql.txt (override): " + (File.Exists(sqlOverride) ? File.ReadAllText(sqlOverride).Trim() : "нет"));
+
+            TryWriteProbe(AppSettings.DataDirectory, report);
+
+            var settings = AppSettings.Load();
+            var connectionString = settings.ResolveConnectionString();
+            report.AppendLine("Строка подключения (эффективная): " + MaskPassword(connectionString));
+
+            TestProvider("SqlClient", connectionString, report, () =>
+            {
+                SqlTransferLoader.TestConnection(connectionString);
+                return SqlTransferLoader.QueryServerVersion(connectionString);
+            });
+            TestProvider("OLE DB (SQLOLEDB)", connectionString, report, () =>
+            {
+                OleDbTransferLoader.TestConnection(connectionString);
+                return OleDbTransferLoader.QueryServerVersion(connectionString);
+            });
+
+            var lastFile = settings.LastFilePath;
+            report.AppendLine();
+            report.AppendLine("Последний файл: " + (string.IsNullOrWhiteSpace(lastFile) ? "нет" : lastFile));
+            if (!string.IsNullOrWhiteSpace(lastFile) && File.Exists(lastFile))
+            {
+                try
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    var operations = ExcelOperationsReader.Read(lastFile);
+                    report.AppendLine($"  прочитано операций: {operations.Count} за {watch.ElapsedMilliseconds} мс");
+                    var graph = FlowGraph.Build(operations, new GraphOptions());
+                    report.AppendLine($"  схема: узлов {graph.Nodes.Count}, связей {graph.Edges.Count}, " +
+                                      $"без времени начала: {operations.Count(o => o.Start == DateTime.MinValue)}");
+                    report.AppendLine("  чтение файла: OK");
+                }
+                catch (Exception ex)
+                {
+                    report.AppendLine("  чтение файла: ОШИБКА: " + ex);
+                    code = 3;
+                }
+            }
+
+            report.AppendLine();
+            report.AppendLine("РЕЗУЛЬТАТ: отчёт сформирован");
+        }
+        catch (Exception ex)
+        {
+            report.AppendLine("ОШИБКА диагностики: " + ex);
+            code = 1;
+        }
+
+        var target = string.IsNullOrWhiteSpace(outputPath)
+            ? Path.Combine(AppSettings.DataDirectory, "diagnose.txt")
+            : outputPath;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
+            File.WriteAllText(target, report.ToString(), new UTF8Encoding(true));
+        }
+        catch
+        {
+            try
+            {
+                target = Path.Combine(Path.GetTempPath(), "OpsViz2-diagnose.txt");
+                File.WriteAllText(target, report.ToString(), new UTF8Encoding(true));
+            }
+            catch
+            {
+                return 2;
+            }
+        }
+
+        // Открываем папку с отчетом, чтобы его было легко найти.
+        try
+        {
+            System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + target + "\"");
+        }
+        catch
+        {
+            // не критично
+        }
+
+        return code;
+    }
+
+    private static void TestProvider(string name, string connectionString, StringBuilder report, Func<string> test)
+    {
+        report.AppendLine();
+        report.AppendLine($"Подключение через {name}:");
+        try
+        {
+            var version = test();
+            report.AppendLine("  OK");
+            report.AppendLine("  " + version.Replace(Environment.NewLine, " ").Trim());
+        }
+        catch (Exception ex)
+        {
+            report.AppendLine("  ОШИБКА: " + ex.GetBaseException().Message);
+            report.AppendLine("  тип: " + ex.GetBaseException().GetType().FullName);
+            if (ex is TypeInitializationException && ex.InnerException is not null)
+                report.AppendLine("  внутренняя: " + ex.InnerException.GetBaseException().Message);
+        }
+    }
+
+    private static void TryWriteProbe(string directory, StringBuilder report)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            var probe = Path.Combine(directory, ".write-test");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            report.AppendLine("Запись в папку настроек: OK");
+        }
+        catch (Exception ex)
+        {
+            report.AppendLine("Запись в папку настроек: ОШИБКА: " + ex.GetBaseException().Message);
+        }
+    }
+
+    private static string MaskPassword(string connectionString) =>
+        System.Text.RegularExpressions.Regex.Replace(
+            connectionString,
+            @"(Password|Pwd)\s*=\s*[^;]*",
+            "$1=***",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+}
