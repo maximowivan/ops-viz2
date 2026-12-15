@@ -124,10 +124,6 @@ public partial class MainWindow : Window
         _allOpsWindow.Activate();
     }
 
-    private void Tags_Click(object? sender, RoutedEventArgs e) => ShowTagsWindow();
-
-    private async void Audit_Click(object? sender, RoutedEventArgs e) => await ShowAuditWindowAsync();
-
     public void ShowTagsWindow()
     {
         if (_vm.MarkedOperations().Count == 0)

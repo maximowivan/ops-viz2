@@ -44,6 +44,7 @@
     </Border>
 
     <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+              CanUserResizeColumns="True" MinColumnWidth="24"
               CanUserSortColumns="True" CanUserReorderColumns="True"
               SelectionMode="Extended"
               GridLinesVisibility="Horizontal"
@@ -52,6 +53,7 @@
               FontSize="12">
       <DataGrid.ContextMenu>
         <ContextMenu>
+          <MenuItem Header="Копировать ячейку" Click="CopyCell_Click" />
           <MenuItem Header="Копировать выделенные строки (для Excel)" Click="CopySelected_Click" />
           <MenuItem Header="Выделить всё (Ctrl+A)" Click="SelectAll_Click" />
         </ContextMenu>

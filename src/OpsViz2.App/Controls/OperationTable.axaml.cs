@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using OpsViz2.Core.Models;
 
@@ -10,7 +11,7 @@ namespace OpsViz2.Controls;
 
 /// <summary>
 /// Компактная таблица операций для правой панели: колонки как в большой таблице,
-/// сортировка, выделение, копирование (Ctrl+C / меню).
+/// сортировка, изменение ширины столбцов, выделение, копирование (ячейка/строки, Ctrl+C, меню).
 /// </summary>
 public partial class OperationTable : UserControl
 {
@@ -23,11 +24,14 @@ public partial class OperationTable : UserControl
         set => SetValue(ItemsSourceProperty, value);
     }
 
+    private string? _contextCellText;
+
     public OperationTable()
     {
         InitializeComponent();
         Grid.LoadingRow += OnLoadingRow;
         Grid.KeyDown += OnGridKeyDown;
+        Grid.AddHandler(PointerPressedEvent, OnGridPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         Grid.ContextMenu = BuildContextMenu();
     }
 
@@ -47,6 +51,13 @@ public partial class OperationTable : UserControl
             e.Row.ClearValue(DataGridRow.BackgroundProperty);
     }
 
+    private void OnGridPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
+        _contextCellText = GridCellCopy.TextUnderPointer(e);
+        GridCellCopy.SelectRowUnderPointer(Grid, e);
+    }
+
     private void OnGridKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.C)
@@ -64,13 +75,26 @@ public partial class OperationTable : UserControl
     private ContextMenu BuildContextMenu()
     {
         var menu = new ContextMenu();
-        var copy = new MenuItem { Header = "Копировать выделенные операции (для Excel)" };
+
+        var copyCell = new MenuItem { Header = "Копировать ячейку" };
+        copyCell.Click += async (_, _) => await CopyCellAsync();
+        menu.Items.Add(copyCell);
+        menu.Items.Add(new Separator());
+
+        var copy = new MenuItem { Header = "Копировать выделенные строки (для Excel)" };
         copy.Click += async (_, _) => await CopySelectedAsync();
         var selectAll = new MenuItem { Header = "Выделить всё (Ctrl+A)" };
         selectAll.Click += (_, _) => Grid.SelectAll();
         menu.Items.Add(copy);
         menu.Items.Add(selectAll);
         return menu;
+    }
+
+    private async Task CopyCellAsync()
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null || _contextCellText is null) return;
+        await clipboard.SetTextAsync(_contextCellText);
     }
 
     private async Task CopySelectedAsync()

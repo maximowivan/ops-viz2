@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.Win32;
 using OpsViz2.Core.Config;
 using OpsViz2.Core.Graph;
 using OpsViz2.Core.Import;
@@ -52,6 +53,8 @@ internal static class Diagnostics
             });
 
             var lastFile = settings.LastFilePath;
+            report.AppendLine();
+            ProbePi(report);
             report.AppendLine();
             report.AppendLine("Последний файл: " + (string.IsNullOrWhiteSpace(lastFile) ? "нет" : lastFile));
             if (!string.IsNullOrWhiteSpace(lastFile) && File.Exists(lastFile))
@@ -151,10 +154,101 @@ internal static class Diagnostics
         }
     }
 
-    private static string MaskPassword(string connectionString) =>
-        System.Text.RegularExpressions.Regex.Replace(
-            connectionString,
-            @"(Password|Pwd)\s*=\s*[^;]*",
-            "$1=***",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static string MaskPassword(string connectionString) => System.Text.RegularExpressions.Regex.Replace(
+        connectionString,
+        @"(Password|Pwd)\s*=\s*[^;]*",
+        "$1=***",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // ---------- компоненты PI: от них зависит, можно ли читать значения/тренд/схемы ----------
+
+    private static void ProbePi(StringBuilder report)
+    {
+        report.AppendLine("Компоненты PI на машине (для значений/тренда/мнемосхем):");
+
+        foreach (var progId in new[]
+                 {
+                     "PISDK.PISDK", "PISDK.Server", "PBDCtrl.PbdCtrl", "ProcessBook.Application",
+                     "PIOLEDB", "PIOLEDB.1", "PI.OLEDB", "PILink.PILink"
+                 })
+        {
+            var k32 = RegKeyExists(RegistryHive.ClassesRoot, RegistryView.Registry32, progId);
+            var k64 = RegKeyExists(RegistryHive.ClassesRoot, RegistryView.Registry64, progId);
+            report.AppendLine($"  COM {progId}: {(k32 || k64 ? $"есть (32bit={k32}, 64bit={k64})" : "нет")}");
+        }
+
+        foreach (var key in new[] { @"SOFTWARE\PIPC", @"SOFTWARE\OSIsoft", @"SOFTWARE\WOW6432Node\PIPC", @"SOFTWARE\WOW6432Node\OSIsoft" })
+        {
+            var exists = RegKeyExists(RegistryHive.LocalMachine, RegistryView.Registry64, key);
+            report.AppendLine($"  реестр HKLM\\{key}: {(exists ? "есть" : "нет")}");
+        }
+
+        var programRoots = new[]
+        {
+            @"C:\Program Files (x86)\PIPC", @"C:\Program Files\PIPC",
+            @"C:\Program Files (x86)\OSIsoft", @"C:\Program Files\OSIsoft"
+        };
+        foreach (var root in programRoots)
+        {
+            report.AppendLine($"  папка {root}: {(Directory.Exists(root) ? "есть" : "нет")}");
+            if (!Directory.Exists(root)) continue;
+            foreach (var pattern in new[] { "PISDK.dll", "ProcBook.exe", "PILink*.dll", "OSIsoft.AFSDK.dll", "pbdctrl.ocx", "PIOLEDB*.dll" })
+            {
+                var found = FindFiles(root, pattern, 4, 3);
+                if (found.Count > 0)
+                    report.AppendLine($"    {pattern}: " + string.Join("; ", found));
+            }
+        }
+
+        var gac = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            @"Microsoft.NET\assembly\GAC_MSIL\OSIsoft.AFSDK");
+        report.AppendLine($"  AF SDK в GAC (OSIsoft.AFSDK): {(Directory.Exists(gac) ? "есть" : "нет")}");
+
+        var shareTask = Task.Run(() => Directory.Exists(@"\\piweb\PIAV"));
+        if (shareTask.Wait(4000))
+            report.AppendLine($"  сетевой ресурс \\\\piweb\\PIAV: {(shareTask.Result ? "доступен" : "НЕ доступен")}");
+        else
+            report.AppendLine("  сетевой ресурс \\\\piweb\\PIAV: нет ответа за 4 с");
+    }
+
+    private static bool RegKeyExists(RegistryHive hive, RegistryView view, string path)
+    {
+        try
+        {
+            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+            using var key = baseKey.OpenSubKey(path);
+            return key is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static List<string> FindFiles(string root, string pattern, int maxDepth, int take)
+    {
+        var result = new List<string>();
+        try
+        {
+            var pending = new Queue<(string Dir, int Depth)>();
+            pending.Enqueue((root, 0));
+            while (pending.Count > 0 && result.Count < take)
+            {
+                var (dir, depth) = pending.Dequeue();
+                foreach (var file in Directory.EnumerateFiles(dir, pattern))
+                {
+                    result.Add(file);
+                    if (result.Count >= take) break;
+                }
+                if (depth >= maxDepth) continue;
+                foreach (var sub in Directory.EnumerateDirectories(dir))
+                    pending.Enqueue((sub, depth + 1));
+            }
+        }
+        catch
+        {
+            // недоступная папка — не критично
+        }
+        return result;
+    }
 }

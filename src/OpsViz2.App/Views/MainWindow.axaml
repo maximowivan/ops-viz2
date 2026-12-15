@@ -57,11 +57,7 @@
         <Button Content="Сброс" Classes="toolbar" Margin="6,0,10,0" Click="Reset_Click"
                 ToolTip.Tip="Сбросить продукт, период и поиск" />
         <Button Content="Все операции" Classes="toolbar" Margin="0,0,6,0" Click="AllOps_Click"
-                ToolTip.Tip="Таблица всех операций: сортировка, поиск, цветные отметки, выгрузка" />
-        <Button Content="Теги по отметкам" Classes="toolbar" Margin="0,0,6,0" Click="Tags_Click"
-                ToolTip.Tip="Собрать теги и моменты времени по отмеченным операциям (для DataLink/PI)" />
-        <Button Content="Аудит по отметкам" Classes="toolbar" Margin="0,0,6,0" Click="Audit_Click"
-                ToolTip.Tip="История изменений отмеченных операций из oms.Audit" />
+                ToolTip.Tip="Таблица всех операций: сортировка, поиск, цветные отметки, выгрузка, теги и аудит по отметкам" />
         <Button Content="БД…" Classes="toolbar" Margin="0,0,6,0" Click="DbSettings_Click"
                 ToolTip.Tip="Строка подключения к I-OMS и проверка подключения (SqlClient и OLE DB)" />
         <Button Content="Диагностика" Classes="toolbar" Margin="0,0,6,0" Click="Diagnostics_Click"

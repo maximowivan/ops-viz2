@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
+using OpsViz2.Controls;
 using OpsViz2.Core.Export;
 using OpsViz2.Core.Models;
 using OpsViz2.Services;
@@ -22,6 +23,7 @@ public partial class AllOperationsWindow : Window
     private readonly MainWindow _main;
     private readonly ObservableCollection<Operation> _rows = new();
     private readonly DispatcherTimer _filterTimer;
+    private string? _contextCellText;
 
     public AllOperationsWindow(MainViewModel vm, MainWindow main)
     {
@@ -36,6 +38,7 @@ public partial class AllOperationsWindow : Window
         Grid.ItemsSource = _rows;
         Grid.LoadingRow += OnLoadingRow;
         Grid.KeyDown += Grid_KeyDown;
+        Grid.AddHandler(PointerPressedEvent, OnGridPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         _filterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _filterTimer.Tick += (_, _) =>
@@ -103,6 +106,23 @@ public partial class AllOperationsWindow : Window
             Grid.SelectAll();
             e.Handled = true;
         }
+    }
+
+    private void OnGridPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
+        _contextCellText = GridCellCopy.TextUnderPointer(e);
+        GridCellCopy.SelectRowUnderPointer(Grid, e);
+    }
+
+    private async void CopyCell_Click(object? sender, RoutedEventArgs e)
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null || _contextCellText is null) return;
+        await clipboard.SetTextAsync(_contextCellText);
+        HintText.Text = _contextCellText.Length > 60
+            ? "Скопирована ячейка: " + _contextCellText[..60] + "…"
+            : "Скопирована ячейка: " + _contextCellText;
     }
 
     private void SelectAll_Click(object? sender, RoutedEventArgs e) => Grid.SelectAll();

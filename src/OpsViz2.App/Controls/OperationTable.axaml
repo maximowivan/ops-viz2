@@ -9,6 +9,7 @@
   </UserControl.Resources>
 
   <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
+            CanUserResizeColumns="True" MinColumnWidth="24"
             CanUserSortColumns="True" CanUserReorderColumns="True"
             SelectionMode="Extended"
             GridLinesVisibility="Horizontal"
