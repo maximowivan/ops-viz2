@@ -37,6 +37,7 @@
       <WrapPanel>
         <Button Content="Собрать теги по отмеченным" Click="Tags_Click" Padding="10,5" />
         <Button Content="Аудит по отмеченным" Click="Audit_Click" Padding="10,5" Margin="6,0,0,0" />
+        <Button Content="Тренд по отмеченным" Click="Trend_Click" Padding="10,5" Margin="6,0,0,0" />
         <Button Content="Экспорт видимых в CSV" Click="ExportCsv_Click" Padding="10,5" Margin="6,0,0,0" />
         <Button Content="Копировать видимые (для Excel)" Click="Copy_Click" Padding="10,5" Margin="6,0,0,0" />
         <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />

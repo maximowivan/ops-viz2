@@ -232,4 +232,6 @@ public partial class AllOperationsWindow : Window
     private void Tags_Click(object? sender, RoutedEventArgs e) => _main.ShowTagsWindow();
 
     private async void Audit_Click(object? sender, RoutedEventArgs e) => await _main.ShowAuditWindowAsync();
+
+    private void Trend_Click(object? sender, RoutedEventArgs e) => _main.ShowTrendWindow();
 }

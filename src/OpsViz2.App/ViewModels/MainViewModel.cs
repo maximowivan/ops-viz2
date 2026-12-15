@@ -550,6 +550,9 @@ public partial class MainViewModel : ObservableObject
 
     public string SettingsDirectory => AppSettings.DataDirectory;
 
+    /// <summary>Сервер PI (значения тегов/тренд).</summary>
+    public string PiServer => _settings.PiServer;
+
     /// <summary>Сохранить строку подключения (пустая — вернуть значение по умолчанию).</summary>
     public void SaveConnectionString(string? connectionString)
     {

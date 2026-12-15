@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="using:OpsViz2.Controls"
+        x:Class="OpsViz2.Views.TrendWindow"
+        Title="Тренд по отмеченным операциям"
+        Width="1250" Height="760"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceBrush}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="10,7">
+      <WrapPanel>
+        <Button x:Name="ReadButton" Content="Читать из PI" Click="Read_Click" Padding="10,5" />
+        <Button Content="Сохранить CSV" Click="SaveCsv_Click" Padding="10,5" Margin="6,0,0,0" />
+        <TextBlock x:Name="PeriodText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
+        <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
+      </WrapPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" Padding="10,6"
+            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0">
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Значения читаются из PI (AF SDK, если установлен, иначе PI SDK COM — для него нужна 32-битная (x86) сборка приложения). Кривая — выборка на момент времени (последнее записанное не позднее момента, как rtAtOrBefore в макросе)." />
+    </Border>
+    <ctrl:TrendChart x:Name="Chart" />
+  </DockPanel>
+</Window>

@@ -17,6 +17,9 @@ public sealed class AppSettings
     /// <summary>Строка подключения (null — использовать проверенную по умолчанию).</summary>
     public string? ConnectionString { get; set; }
 
+    /// <summary>Сервер PI для чтения значений (как Servers("10.1.1.30") в макросе Excel).</summary>
+    public string PiServer { get; set; } = "10.1.1.30";
+
     public string? LastFilePath { get; set; }
     public List<string> HiddenObjects { get; set; } = new();
 

@@ -64,6 +64,8 @@
                 ToolTip.Tip="Собрать отчёт о машине и подключении, открыть папку с ним" />
         <Button Content="Журнал" Classes="toolbar" Margin="0,0,6,0" Click="Logs_Click"
                 ToolTip.Tip="Открыть папку с журналами: startup.log, db-errors.log, crash.log" />
+        <Button Content="Парки…" Classes="toolbar" Margin="0,0,6,0" Click="Parks_Click"
+                ToolTip.Tip="Мнемосхемы резервуарных парков и шаблон тренда в ProcessBook (\\piweb\PIAV)" />
         <Button Content="Помощь" Classes="toolbar" Click="Help_Click" />
         <ProgressBar IsIndeterminate="True" Width="70" Height="4" Margin="10,0,0,0"
                      IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />

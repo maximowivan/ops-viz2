@@ -133,10 +133,56 @@ public partial class MainWindow : Window
         }
 
         _tagsWindow?.Close();
-        _tagsWindow = new TagsWindow(_vm.CollectTagSamples());
+        _tagsWindow = new TagsWindow(_vm.CollectTagSamples(), _vm.PiServer);
         _tagsWindow.Closed += (_, _) => _tagsWindow = null;
         _tagsWindow.Show();
         _tagsWindow.Activate();
+    }
+
+    /// <summary>Свой тренд по тегам отмеченных операций.</summary>
+    public void ShowTrendWindow()
+    {
+        if (_vm.MarkedOperations().Count == 0)
+        {
+            _vm.StatusText = "Нет отмеченных операций: отметьте их в окне «Все операции».";
+            return;
+        }
+        var range = _vm.EffectiveRange();
+        var window = new TrendWindow(_vm.CollectTagSamples(), range.From, range.To, _vm.PiServer);
+        window.Show();
+        window.Activate();
+    }
+
+    // ---------- мнемосхемы парков и шаблон тренда (ProcessBook PDI) ----------
+
+    private void Parks_Click(object? sender, RoutedEventArgs e)
+    {
+        var flyout = new MenuFlyout();
+        foreach (var park in Core.Pi.Parks.All)
+        {
+            var item = new MenuItem { Header = park.Name };
+            var path = park.PdiPath;
+            item.Click += (_, _) => OpenPdi(path);
+            flyout.Items.Add(item);
+        }
+        var trend = new MenuItem { Header = "Универсальный тренд (ProcessBook)" };
+        trend.Click += (_, _) => OpenPdi(Core.Pi.Parks.TrendTemplatePdi);
+        flyout.Items.Add(trend);
+
+        if (sender is Button button) flyout.ShowAt(button);
+    }
+
+    private void OpenPdi(string path)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            _vm.StatusText = "Открываю: " + path;
+        }
+        catch (Exception ex)
+        {
+            ShowError("Не удалось открыть PDI", path + Environment.NewLine + Environment.NewLine + ex);
+        }
     }
 
     public async Task ShowAuditWindowAsync()
