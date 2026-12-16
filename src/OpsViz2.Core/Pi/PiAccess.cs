@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Reflection;
+using System.Runtime.Loader;
+using System.Text;
 
 namespace OpsViz2.Core.Pi;
 
@@ -31,7 +34,8 @@ public sealed class PiSeries
 
 /// <summary>
 /// Выбор способа доступа к PI: сначала AF SDK (64-бит, .NET), потом PI SDK COM
-/// (32-битный COM — работает в x86-сборке приложения).
+/// (работает и в 64-битном процессе, если PI SDK зарегистрирован как 64-битный COM;
+/// иначе нужна x86-сборка приложения).
 /// </summary>
 public static class PiAccess
 {
@@ -45,7 +49,7 @@ public static class PiAccess
             log = "AF SDK";
             return af;
         }
-        notes.Add(afReason);
+        notes.Add("AF SDK: " + afReason);
 
         var com = PiSdkComPiReader.TryCreate(serverName, out var comReason);
         if (com is not null)
@@ -53,116 +57,275 @@ public static class PiAccess
             log = "PI SDK COM";
             return com;
         }
-        notes.Add(comReason);
+        notes.Add("PI SDK COM: " + comReason);
 
         log = string.Join("; ", notes);
         return null;
     }
+
+    /// <summary>Описание доступности провайдеров PI (для диагностики): AF SDK и PI SDK COM.</summary>
+    public static string Probe(string serverName)
+    {
+        var sb = new StringBuilder();
+        var af = AfSdkPiReader.TryCreate(serverName, out var afReason);
+        if (af is not null)
+        {
+            sb.AppendLine("  AF SDK: доступен");
+            af.Dispose();
+        }
+        else
+        {
+            sb.AppendLine("  AF SDK: недоступен — " + afReason);
+        }
+
+        var com = PiSdkComPiReader.TryCreate(serverName, out var comReason);
+        if (com is not null)
+        {
+            sb.AppendLine("  PI SDK COM: доступен");
+            com.Dispose();
+        }
+        else
+        {
+            sb.AppendLine("  PI SDK COM: недоступен — " + comReason);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Проверка чтения одного тега по очереди каждым провайдером с подробностями ошибок.</summary>
+    public static string TestRead(string serverName, string tag, DateTime moment)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Сервер PI: {serverName}");
+        sb.AppendLine($"Тег: {tag}");
+        sb.AppendLine($"Момент времени: {moment:dd.MM.yyyy HH:mm:ss}");
+        sb.AppendLine();
+
+        sb.AppendLine("AF SDK:");
+        try
+        {
+            var af = AfSdkPiReader.TryCreate(serverName, out var afReason);
+            if (af is null)
+            {
+                sb.AppendLine("  недоступен: " + afReason);
+            }
+            else
+            {
+                try
+                {
+                    var value = af.ReadValueAt(tag, moment);
+                    sb.AppendLine("  OK: " + (value.HasValue ? value.Value.ToString("0.###", CultureInfo.InvariantCulture) : "значение отсутствует"));
+                }
+                catch (Exception ex)
+                {
+                    sb.AppendLine("  ошибка чтения: " + Flatten(ex));
+                }
+                finally
+                {
+                    af.Dispose();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine("  ошибка: " + Flatten(ex));
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("PI SDK COM:");
+        try
+        {
+            var com = PiSdkComPiReader.TryCreate(serverName, out var comReason);
+            if (com is null)
+            {
+                sb.AppendLine("  недоступен: " + comReason);
+            }
+            else
+            {
+                try
+                {
+                    var value = com.ReadValueAt(tag, moment);
+                    sb.AppendLine("  OK: " + (value.HasValue ? value.Value.ToString("0.###", CultureInfo.InvariantCulture) : "значение отсутствует"));
+                }
+                catch (Exception ex)
+                {
+                    sb.AppendLine("  ошибка чтения: " + Flatten(ex));
+                }
+                finally
+                {
+                    com.Dispose();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine("  ошибка: " + Flatten(ex));
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Flatten(Exception ex)
+    {
+        var parts = new List<string>();
+        for (var e = ex; e is not null; e = e.InnerException)
+            parts.Add($"{e.GetType().Name}: {e.Message}");
+        return string.Join(" -> ", parts);
+    }
 }
 
 /// <summary>
-/// Чтение через AF SDK (OSIsoft.AFSDK.dll) — 64-битная .NET-библиотека PI System.
-/// Подгружается по имени при старте; если её нет, просто недоступна.
+/// Чтение через AF SDK (OSIsoft.AFSDK.dll) — .NET-библиотека PI System.
+/// Сборка .NET Framework; в .NET 8 подгружается из папки PIPC\AF\PublicAssemblies\4.0
+/// (или GAC) с подгрузкой зависимостей из той же папки.
 /// </summary>
 internal sealed class AfSdkPiReader : IPiPointReader
 {
     private readonly object _server;
-    private readonly Type _piPointType;
+    private readonly Type _pointType;
     private readonly Type _serverType;
-    private readonly Type _modeType;
     private readonly object _mode;
-    private readonly MethodInfo _findPoint;
+    private readonly MethodInfo? _findPoint;
     private readonly MethodInfo _recordedValue;
+    private readonly PropertyInfo? _pointsProperty;
 
     public string ProviderName => "AF SDK";
 
-    private AfSdkPiReader(object server, Type serverType, Type piPointType, Type modeType, object mode,
-        MethodInfo findPoint, MethodInfo recordedValue)
+    private AfSdkPiReader(object server, Type serverType, Type pointType, object mode,
+        MethodInfo? findPoint, PropertyInfo? pointsProperty, MethodInfo recordedValue)
     {
         _server = server;
         _serverType = serverType;
-        _piPointType = piPointType;
-        _modeType = modeType;
+        _pointType = pointType;
         _mode = mode;
         _findPoint = findPoint;
+        _pointsProperty = pointsProperty;
         _recordedValue = recordedValue;
     }
+
+    static AfSdkPiReader()
+    {
+        // Если AF SDK и его зависимости лежат в PIPC\AF\PublicAssemblies\4.0 — подгружаем оттуда.
+        AssemblyLoadContext.Default.Resolving += (context, name) =>
+        {
+            if (name.Name is null) return null;
+            try
+            {
+                foreach (var dir in SdkDirs.ToList())
+                {
+                    var candidate = Path.Combine(dir, name.Name + ".dll");
+                    if (File.Exists(candidate))
+                        return context.LoadFromAssemblyPath(candidate);
+                }
+            }
+            catch
+            {
+                // пробуем GAC
+            }
+
+            // GAC .NET Framework (.NET 8 сам туда не ходит): GAC_MSIL / GAC_32 / GAC_64
+            try
+            {
+                var winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                foreach (var gacKind in new[] { "GAC_MSIL", "GAC_32", "GAC_64" })
+                {
+                    var root = Path.Combine(winDir, @"Microsoft.NET\assembly", gacKind, name.Name);
+                    if (!Directory.Exists(root)) continue;
+                    foreach (var versionDir in Directory.EnumerateDirectories(root))
+                    {
+                        var dll = Path.Combine(versionDir, name.Name + ".dll");
+                        if (File.Exists(dll)) return context.LoadFromAssemblyPath(dll);
+                    }
+                }
+            }
+            catch
+            {
+                // не нашли — пусть скажет загрузчик
+            }
+            return null;
+        };
+    }
+
+    private static readonly List<string> SdkDirs = new();
 
     public static AfSdkPiReader? TryCreate(string serverName, out string reason)
     {
         reason = "";
-        Assembly? assembly = null;
         try
         {
-            assembly = Assembly.Load("OSIsoft.AFSDK");
-        }
-        catch
-        {
-            // не в GAC — пробуем найти файл
-        }
-
-        if (assembly is null)
-        {
-            foreach (var candidate in FindAssemblies())
+            var (assembly, loadError) = LoadAfSdk();
+            if (assembly is null)
             {
-                try
-                {
-                    assembly = Assembly.LoadFrom(candidate);
-                    break;
-                }
-                catch
-                {
-                    // пробуем следующий
-                }
+                reason = loadError;
+                return null;
             }
-        }
 
-        if (assembly is null)
-        {
-            reason = "AF SDK (OSIsoft.AFSDK) не найден";
-            return null;
-        }
-
-        try
-        {
-            var serversType = assembly.GetType("OSIsoft.AF.PI.PIServers")
-                              ?? throw new PiException("тип OSIsoft.AF.PI.PIServers не найден");
-            var serverType = assembly.GetType("OSIsoft.AF.PI.PIServer")
-                             ?? throw new PiException("тип OSIsoft.AF.PI.PIServer не найден");
-            var pointType = assembly.GetType("OSIsoft.AF.PI.PIPoint")
-                            ?? throw new PiException("тип OSIsoft.AF.PI.PIPoint не найден");
-            var modeType = assembly.GetType("OSIsoft.AF.Asset.AFRetrievalMode")
-                           ?? assembly.GetType("OSIsoft.AF.Data.AFRetrievalMode")
-                           ?? throw new PiException("тип AFRetrievalMode не найден");
+            var types = SafeTypes(assembly);
+            Type? Find(string simpleName) => types.FirstOrDefault(t => t.Name == simpleName);
+            var serversType = Find("PIServers") ?? throw new PiException("тип OSIsoft.AF.PI.PIServers не найден");
+            var serverType = Find("PIServer") ?? throw new PiException("тип OSIsoft.AF.PI.PIServer не найден");
+            var pointType = Find("PIPoint") ?? throw new PiException("тип OSIsoft.AF.PI.PIPoint не найден");
+            var modeType = Find("AFRetrievalMode") ?? throw new PiException("тип AFRetrievalMode не найден");
 
             object? servers = null;
             var ctor = serversType.GetConstructor(Type.EmptyTypes);
             if (ctor is not null) servers = ctor.Invoke(null);
             if (servers is null)
             {
-                var getMethod = serversType.GetMethod("GetPIServers", BindingFlags.Public | BindingFlags.Static);
-                if (getMethod is not null && getMethod.GetParameters().Length == 0)
-                    servers = getMethod.Invoke(null, null);
+                var factory = serversType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                    .FirstOrDefault(m => m.Name == "GetPIServers" && m.GetParameters().Length == 0);
+                if (factory is not null) servers = factory.Invoke(null, null);
             }
             if (servers is null) throw new PiException("не удалось создать PIServers");
 
             object? server = null;
-            var itemProp = serversType.GetProperty("Item", new[] { typeof(string) });
-            if (itemProp is not null)
-                server = itemProp.GetValue(servers, new object[] { serverName });
-            else
-                server = serversType.InvokeMember("Item", BindingFlags.GetProperty, null, servers, new object[] { serverName });
+            try
+            {
+                var itemProp = serversType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .FirstOrDefault(p => p.GetIndexParameters().Length == 1
+                                         && p.GetIndexParameters()[0].ParameterType == typeof(string));
+                if (itemProp is not null)
+                    server = itemProp.GetValue(servers, new object[] { serverName });
+                if (server is null)
+                    server = serversType.InvokeMember("Item", BindingFlags.GetProperty, null, servers, new object[] { serverName });
+            }
+            catch
+            {
+                // пробуем конструктор PIServer(имя)
+                try
+                {
+                    var serverCtor = serverType.GetConstructor(new[] { typeof(string) });
+                    if (serverCtor is not null) server = serverCtor.Invoke(new object[] { serverName });
+                }
+                catch
+                {
+                    // разберём ниже
+                }
+            }
             if (server is null) throw new PiException("сервер PI не найден: " + serverName);
 
-            // FindPIPoint(PIServer, string)
-            MethodInfo? find = pointType.GetMethods(BindingFlags.Public | BindingFlags.Static)
-                .FirstOrDefault(m => m.Name == "FindPIPoint"
-                                     && m.GetParameters().Length == 2
-                                     && m.GetParameters()[0].ParameterType == serverType
-                                     && m.GetParameters()[1].ParameterType == typeof(string));
-            if (find is null) throw new PiException("PIPoint.FindPIPoint(PIServer, string) не найден");
+            try
+            {
+                var connect = serverType.GetMethod("Connect", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+                connect?.Invoke(server, null);
+            }
+            catch
+            {
+                // соединение произойдёт по первому чтению; ошибку покажет чтение
+            }
 
-            // Режим выборки: AtOrBefore, если есть; иначе Auto
+            MethodInfo? find = pointType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(m => m.Name == "FindPIPoint")
+                .OrderBy(m => m.GetParameters().Length)
+                .FirstOrDefault(m =>
+                {
+                    var ps = m.GetParameters();
+                    return ps.Length == 2 && ps[0].ParameterType.IsInstanceOfType(server) && ps[1].ParameterType == typeof(string);
+                });
+            PropertyInfo? pointsProp = null;
+            if (find is null)
+                pointsProp = serverType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .FirstOrDefault(p => p.Name == "PIPoints");
+
             var modeNames = Enum.GetNames(modeType);
             var modeName = modeNames.FirstOrDefault(n => n.Equals("AtOrBefore", StringComparison.OrdinalIgnoreCase))
                            ?? modeNames.FirstOrDefault(n => n.Equals("Auto", StringComparison.OrdinalIgnoreCase))
@@ -170,31 +333,121 @@ internal sealed class AfSdkPiReader : IPiPointReader
             var mode = Enum.Parse(modeType, modeName, ignoreCase: true);
 
             MethodInfo? recorded = pointType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                .FirstOrDefault(m => m.Name == "RecordedValue"
-                                     && m.GetParameters().Length == 3
-                                     && m.GetParameters()[0].ParameterType == typeof(object)
-                                     && m.GetParameters()[1].ParameterType == modeType
-                                     && m.GetParameters()[2].ParameterType == typeof(string));
+                .Where(m => m.Name == "RecordedValue")
+                .FirstOrDefault(m =>
+                {
+                    var ps = m.GetParameters();
+                    return ps.Length == 3
+                           && ps[1].ParameterType == modeType
+                           && ps[2].ParameterType == typeof(string);
+                });
             if (recorded is null)
             {
                 recorded = pointType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                    .FirstOrDefault(m => m.Name == "RecordedValue"
-                                         && m.GetParameters().Length == 2
-                                         && m.GetParameters()[0].ParameterType == typeof(object)
-                                         && m.GetParameters()[1].ParameterType == modeType);
+                    .Where(m => m.Name == "RecordedValue")
+                    .FirstOrDefault(m =>
+                    {
+                        var ps = m.GetParameters();
+                        return ps.Length == 2 && ps[1].ParameterType == modeType;
+                    });
             }
             if (recorded is null) throw new PiException("PIPoint.RecordedValue не найден");
 
-            return new AfSdkPiReader(server, serverType, pointType, modeType, mode, find, recorded);
+            return new AfSdkPiReader(server, serverType, pointType, mode, find, pointsProp, recorded);
         }
         catch (Exception ex)
         {
-            reason = "AF SDK: " + ex.GetBaseException().Message;
+            reason = Flatten(ex);
             return null;
         }
     }
 
-    private static IEnumerable<string> FindAssemblies()
+    private static string Flatten(Exception ex)
+    {
+        var parts = new List<string>();
+        for (var e = ex; e is not null; e = e.InnerException)
+            parts.Add(e.GetType().Name + ": " + e.Message);
+        return string.Join(" -> ", parts);
+    }
+
+    private static Type[] SafeTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            return ex.Types.Where(t => t is not null).Select(t => t!).ToArray();
+        }
+    }
+
+    private static (Assembly? Assembly, string Error) LoadAfSdk()
+    {
+        // уже загружена?
+        var loaded = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(a => a.GetName().Name == "OSIsoft.AFSDK");
+        if (loaded is not null) return (loaded, "");
+
+        try
+        {
+            var byName = Assembly.Load("OSIsoft.AFSDK");
+            RememberDir(byName);
+            return (byName, "");
+        }
+        catch
+        {
+            // по имени не вышло — ищем файл
+        }
+
+        var errors = new List<string>();
+        foreach (var path in FindAssemblies())
+        {
+            try
+            {
+                RememberDirFromPath(path);
+                var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(path));
+                return (asm, "");
+            }
+            catch (Exception ex)
+            {
+                errors.Add(Path.GetFileName(path) + ": " + Flatten(ex));
+            }
+        }
+
+        if (errors.Count == 0)
+            return (null, "AfSdk (OSIsoft.AFSDK.dll) не найден в GAC и PIPC/OSIsoft");
+        return (null, string.Join(" | ", errors.Distinct().Take(3)));
+    }
+
+    private static void RememberDir(Assembly asm)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(asm.Location)) RememberDirFromPath(asm.Location);
+        }
+        catch
+        {
+            // не критично
+        }
+    }
+
+    private static void RememberDirFromPath(string path)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+            if (string.IsNullOrEmpty(dir)) return;
+            lock (SdkDirs)
+                if (!SdkDirs.Contains(dir, StringComparer.OrdinalIgnoreCase))
+                    SdkDirs.Add(dir);
+        }
+        catch
+        {
+            // не критично
+        }
+    }
+
+    private static List<string> FindAssemblies()
     {
         var result = new List<string>();
         var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
@@ -231,26 +484,51 @@ internal sealed class AfSdkPiReader : IPiPointReader
                 }
             }
         }
+
+        // GAC: файл лежит глубже (GAC_MSIL\OSIsoft.AFSDK\<version>__<token>\OSIsoft.AFSDK.dll)
+        foreach (var candidate in FindInGac())
+            if (!result.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+                result.Add(candidate);
         return result;
+    }
+
+    private static IEnumerable<string> FindInGac()
+    {
+        var gacRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            @"Microsoft.NET\assembly\GAC_MSIL\OSIsoft.AFSDK");
+        if (!Directory.Exists(gacRoot)) yield break;
+        foreach (var versionDir in Directory.EnumerateDirectories(gacRoot))
+        {
+            var dll = Path.Combine(versionDir, "OSIsoft.AFSDK.dll");
+            if (File.Exists(dll)) yield return dll;
+        }
+    }
+
+    private object? FindPoint(string tag)
+    {
+        if (_findPoint is not null)
+            return _findPoint.Invoke(null, new object[] { _server, tag });
+        var points = _pointsProperty?.GetValue(_server);
+        if (points is null) return null;
+        return points.GetType().InvokeMember("Item", BindingFlags.GetProperty, null, points, new object[] { tag });
     }
 
     public double? ReadValueAt(string tag, DateTime moment)
     {
         try
         {
-            var point = _findPoint.Invoke(null, new object[] { _server, tag })
-                        ?? throw new PiException("тег не найден: " + tag);
+            var point = FindPoint(tag) ?? throw new PiException("тег не найден: " + tag);
             var args = _recordedValue.GetParameters().Length == 3
                 ? new object?[] { moment, _mode, null }
                 : new object?[] { moment, _mode };
             var afValue = _recordedValue.Invoke(point, args);
             if (afValue is null) return null;
             var value = afValue.GetType().GetProperty("Value")?.GetValue(afValue);
-            return value is null or DBNull ? null : Convert.ToDouble(value);
+            return value is null or DBNull ? null : Convert.ToDouble(value, CultureInfo.InvariantCulture);
         }
         catch (Exception ex) when (ex is not PiException)
         {
-            throw new PiException("AF SDK: " + ex.GetBaseException().Message, ex);
+            throw new PiException("AF SDK: " + Flatten(ex.GetBaseException()), ex);
         }
     }
 
@@ -270,18 +548,19 @@ internal sealed class AfSdkPiReader : IPiPointReader
 
 /// <summary>
 /// Чтение через PI SDK COM (PISDK.PISDK, как в макросах Excel: Servers → PIPoints → Data.ArcValue).
-/// Это 32-битный COM, поэтому реально работает в x86-сборке приложения.
+/// Вызовы идут через IDispatch (InvokeMember), а не dynamic: dynamic-биндер .NET не умеет
+/// приводить DateTime к параметру ArcValue («Could not convert argument 0»).
 /// </summary>
 internal sealed class PiSdkComPiReader : IPiPointReader
 {
-    private readonly dynamic _pisdk;
-    private readonly dynamic _server;
-    private readonly dynamic _points;
+    private readonly object _pisdk;
+    private readonly object _server;
+    private readonly object _points;
     private readonly int _retrievalType;
 
     public string ProviderName => "PI SDK COM";
 
-    private PiSdkComPiReader(dynamic pisdk, dynamic server, dynamic points, int retrievalType)
+    private PiSdkComPiReader(object pisdk, object server, object points, int retrievalType)
     {
         _pisdk = pisdk;
         _server = server;
@@ -298,7 +577,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             if (type is null)
             {
                 reason = "PI SDK COM (PISDK.PISDK) не зарегистрирован"
-                         + (Environment.Is64BitProcess ? " или это 32-битный COM — нужна x86-сборка OpsViz2" : "");
+                         + (Environment.Is64BitProcess ? " (возможно, он только 32-битный — тогда нужна x86-сборка OpsViz2)" : "");
                 return null;
             }
 
@@ -307,54 +586,84 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             dynamic server = servers[serverName];
             if (server is null)
             {
-                reason = "PI SDK COM: сервер не найден: " + serverName;
+                reason = "сервер не найден в PI SDK: " + serverName;
                 return null;
             }
+
             try
             {
                 if (!(bool)server.Connected) server.Open();
             }
             catch
             {
-                // ошибку подключения покажем при чтении значения
+                // ошибку подключения покажет чтение значения
             }
-            return new PiSdkComPiReader(pisdk, server, server.PIPoints, PiSdkConstants.RtAtOrBefore());
+
+            dynamic points = server.PIPoints;
+            return new PiSdkComPiReader((object)pisdk, (object)server, (object)points, PiSdkConstants.RtAtOrBefore());
         }
         catch (Exception ex)
         {
-            reason = "PI SDK COM: " + ex.GetBaseException().Message;
+            reason = Flatten(ex);
             return null;
         }
+    }
+
+    private static string Flatten(Exception ex)
+    {
+        var parts = new List<string>();
+        for (var e = ex; e is not null; e = e.InnerException)
+            parts.Add(e.GetType().Name + ": " + e.Message);
+        return string.Join(" -> ", parts);
+    }
+
+    private object InvokeArcValue(object data, DateTime moment)
+    {
+        var errors = new List<string>();
+        var timeText = moment.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture);
+        var variants = new object?[][]
+        {
+            new object?[] { moment, _retrievalType },
+            new object?[] { moment, _retrievalType, null },
+            new object?[] { timeText, _retrievalType },
+            new object?[] { timeText, _retrievalType, "" },
+            new object?[] { moment.ToOADate(), _retrievalType },
+            new object?[] { moment.ToOADate(), _retrievalType, "" }
+        };
+
+        foreach (var args in variants)
+        {
+            try
+            {
+                var result = data.GetType().InvokeMember("ArcValue", BindingFlags.InvokeMethod, null, data, args);
+                if (result is not null) return result;
+            }
+            catch (Exception ex)
+            {
+                var msg = ex.GetBaseException().Message;
+                if (!errors.Contains(msg)) errors.Add(msg);
+            }
+        }
+
+        throw new PiException("ArcValue не вызвался: " + string.Join(" | ", errors.Take(4)));
     }
 
     public double? ReadValueAt(string tag, DateTime moment)
     {
         try
         {
-            dynamic point = _points[tag];
+            dynamic points = _points;
+            dynamic? point = points[tag];
             if (point is null) throw new PiException("тег не найден: " + tag);
-            dynamic data = point.Data;
-            dynamic value;
-            try
-            {
-                // ArcValue(Time, RetrievalType) — как в макросе (rtAtOrBefore)
-                value = data.ArcValue(moment, _retrievalType);
-            }
-            catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
-            {
-                // если сигнатура другая — без второго аргумента (rtAuto)
-                value = data.ArcValue(moment);
-            }
-            object? raw = value.Value;
-            return raw is null or DBNull ? null : Convert.ToDouble(raw);
+            dynamic dataDynamic = point.Data;
+            object data = (object)dataDynamic;
+            var value = InvokeArcValue(data, moment);
+            var raw = value.GetType().InvokeMember("Value", BindingFlags.GetProperty, null, value, null);
+            return raw is null or DBNull ? null : Convert.ToDouble(raw, CultureInfo.InvariantCulture);
         }
-        catch (PiException)
+        catch (Exception ex) when (ex is not PiException)
         {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            throw new PiException("PI SDK COM: " + ex.GetBaseException().Message, ex);
+            throw new PiException("PI SDK COM: " + Flatten(ex), ex);
         }
     }
 

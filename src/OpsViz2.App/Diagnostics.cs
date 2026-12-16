@@ -56,6 +56,16 @@ internal static class Diagnostics
             report.AppendLine();
             ProbePi(report);
             report.AppendLine();
+            report.AppendLine("Проверка провайдеров PI (сервер " + settings.PiServer + "):");
+            try
+            {
+                report.Append(Core.Pi.PiAccess.Probe(settings.PiServer));
+            }
+            catch (Exception ex)
+            {
+                report.AppendLine("  ошибка проверки: " + ex.GetBaseException().Message);
+            }
+            report.AppendLine();
             report.AppendLine("Последний файл: " + (string.IsNullOrWhiteSpace(lastFile) ? "нет" : lastFile));
             if (!string.IsNullOrWhiteSpace(lastFile) && File.Exists(lastFile))
             {
@@ -203,6 +213,25 @@ internal static class Diagnostics
         var gac = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             @"Microsoft.NET\assembly\GAC_MSIL\OSIsoft.AFSDK");
         report.AppendLine($"  AF SDK в GAC (OSIsoft.AFSDK): {(Directory.Exists(gac) ? "есть" : "нет")}");
+
+        // что лежит рядом с OSIsoft.AFSDK.dll (от этого зависит загрузка зависимостей в .NET 8)
+        foreach (var root in programRoots)
+        {
+            if (!Directory.Exists(root)) continue;
+            foreach (var afs in FindFiles(root, "OSIsoft.AFSDK.dll", 4, 2))
+            {
+                try
+                {
+                    var dir = Path.GetDirectoryName(afs)!;
+                    var files = Directory.EnumerateFiles(dir, "*.dll").Select(Path.GetFileName).Take(15);
+                    report.AppendLine($"    рядом с AF SDK ({dir}): " + string.Join(", ", files));
+                }
+                catch
+                {
+                    // не критично
+                }
+            }
+        }
 
         var shareTask = Task.Run(() => Directory.Exists(@"\\piweb\PIAV"));
         if (shareTask.Wait(4000))

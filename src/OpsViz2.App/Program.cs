@@ -24,6 +24,10 @@ internal static class Program
         if (args.Length >= 1 && args[0] == "--diagnose")
             return Diagnostics.Run(args.Length >= 2 ? args[1] : null);
 
+        // Тест чтения одного тега из PI: OpsViz2.exe --pitest <тег> [отчёт] [серверPI]
+        if (args.Length >= 2 && args[0] == "--pitest")
+            return PiTest.Run(args[1], args.Length >= 3 ? args[2] : null, args.Length >= 4 ? args[3] : null);
+
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return 0;
     }
