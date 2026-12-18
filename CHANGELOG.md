@@ -1,5 +1,21 @@
 # OpsViz 2 — история версий
 
+## 2.1.2 — 2026-12-18
+
+Разбор ошибок PI с рабочей машины (2.1.1 там дал `ArcValue: Несовпадение типов`).
+
+- По метаданным `Interop.PISDK` уточнён enum: `rtAtOrBefore = 1` (раньше передавали 2 —
+  это `rtAtOrAfter`).
+- `PIData.ArcValue` вызывается **напрямую через IDispatch::Invoke** (свой минимальный
+  COM-интерфейс `IDispatchRaw`): не `dynamic` и не reflection InvokeMember. Время
+  передаётся как VT_DATE, режим как VT_I4, третий необязательный параметр
+  (`PIAsynchStatus`) — DISP_E_PARAMNOTFOUND; перебираются VT_DATE / VT_BSTR / VT_R8,
+  а также VT_NULL и вызов с двумя аргументами. При ошибке собираются HRESULT и `argErr`.
+- AF SDK 4.0 в `PIPC\AF\PublicAssemblies\4.0` — старая .NET Framework сборка: в .NET 8
+  падает `MissingMethodException`, оставлена запасным путём; основной путь — PI SDK COM
+  (на рабочей машине он зарегистрирован и 32-, и 64-битный).
+- `--pitest` показывает попытки провайдеров с текстом ошибок.
+
 ## 2.1.1 — 2026-12-16
 
 Исправление чтения PI после проверки на рабочей машине (там PISDK COM зарегистрирован

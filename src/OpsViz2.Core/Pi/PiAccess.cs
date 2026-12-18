@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Text;
 
@@ -617,35 +618,147 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         return string.Join(" -> ", parts);
     }
 
+    // --- прямой вызов IDispatch::Invoke (без dynamic/reflection quirks) ---
+    [ComImport, Guid("00020400-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDispatchRaw
+    {
+        [PreserveSig] int GetTypeInfoCount(out int pctinfo);
+        [PreserveSig] int GetTypeInfo(int iTInfo, int lcid, out IntPtr ppTInfo);
+        [PreserveSig] int GetIDsOfNames(ref Guid riid,
+            [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] rgszNames,
+            int cNames, int lcid, out int rgDispId);
+        [PreserveSig] int Invoke(int dispIdMember, ref Guid riid, int lcid, int wFlags,
+            ref DispParams pDispParams, IntPtr pVarResult, IntPtr pExcepInfo, out int puArgErr);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DispParams
+    {
+        public IntPtr rgvarg;
+        public IntPtr rgdispidNamedArgs;
+        public int cArgs;
+        public int cNamedArgs;
+    }
+
+    private const short VtEmpty = 0, VtNull = 1, VtI4 = 3, VtR8 = 5, VtDate = 7, VtBstr = 8, VtDispatch = 9, VtError = 10, VtUnknown = 13;
+    private const int DispEParamNotFound = unchecked((int)0x80020004);
+    private static int VariantSize => IntPtr.Size == 8 ? 24 : 16;
+
+    private static void WriteVariant(IntPtr ptr, short vt, double d = 0, int i = 0, IntPtr? ptrValue = null)
+    {
+        for (var k = 0; k < VariantSize; k++) Marshal.WriteByte(ptr, k, 0);
+        Marshal.WriteInt16(ptr, 0, vt);
+        switch (vt)
+        {
+            case VtDate:
+            case VtR8:
+                Marshal.WriteInt64(ptr, 8, BitConverter.DoubleToInt64Bits(d));
+                break;
+            case VtI4:
+            case VtError:
+                Marshal.WriteInt32(ptr, 8, i);
+                break;
+            case VtDispatch:
+            case VtUnknown:
+                if (IntPtr.Size == 8) Marshal.WriteIntPtr(ptr, 8, ptrValue ?? IntPtr.Zero);
+                else Marshal.WriteInt32(ptr, 8, (ptrValue ?? IntPtr.Zero).ToInt32());
+                break;
+        }
+    }
+
+    private static string HrText(int hr)
+    {
+        try { return Marshal.GetExceptionForHR(hr)?.Message ?? $"0x{hr:X8}"; }
+        catch { return $"0x{hr:X8}"; }
+    }
+
     private object InvokeArcValue(object data, DateTime moment)
     {
-        var errors = new List<string>();
-        var timeText = moment.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture);
-        var variants = new object?[][]
-        {
-            new object?[] { moment, _retrievalType },
-            new object?[] { moment, _retrievalType, null },
-            new object?[] { timeText, _retrievalType },
-            new object?[] { timeText, _retrievalType, "" },
-            new object?[] { moment.ToOADate(), _retrievalType },
-            new object?[] { moment.ToOADate(), _retrievalType, "" }
-        };
-
-        foreach (var args in variants)
+        IDispatchRaw? dispatch = data as IDispatchRaw;
+        if (dispatch is null)
         {
             try
             {
-                var result = data.GetType().InvokeMember("ArcValue", BindingFlags.InvokeMethod, null, data, args);
-                if (result is not null) return result;
+                var unk = Marshal.GetIUnknownForObject(data);
+                try { dispatch = (IDispatchRaw)Marshal.GetTypedObjectForIUnknown(unk, typeof(IDispatchRaw)); }
+                finally { Marshal.Release(unk); }
             }
-            catch (Exception ex)
+            catch
             {
-                var msg = ex.GetBaseException().Message;
-                if (!errors.Contains(msg)) errors.Add(msg);
+                throw new PiException("объект не поддерживает IDispatch");
             }
         }
 
-        throw new PiException("ArcValue не вызвался: " + string.Join(" | ", errors.Take(4)));
+        var iidNull = Guid.Empty;
+        var hr = dispatch.GetIDsOfNames(ref iidNull, new[] { "ArcValue" }, 1, 0x0409, out var dispid);
+        if (hr < 0) throw new PiException("GetIDsOfNames(ArcValue): " + HrText(hr));
+
+        var timeText = moment.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture);
+        var oa = moment.ToOADate();
+        // (тип времени, третий аргумент: MISSING / null / нет совсем)
+        var attempts = new (short TimeVt, int Third)[]
+        {
+            (VtDate, 0),   // 0 = DISP_E_PARAMNOTFOUND
+            (VtDate, 1),   // 1 = VT_NULL
+            (VtDate, 2),   // 2 = не передавать третий
+            (VtBstr, 0),
+            (VtBstr, 1),
+            (VtR8, 0),
+        };
+
+        var errors = new List<string>();
+        foreach (var attempt in attempts)
+        {
+            IntPtr bstr = IntPtr.Zero, argsMem = IntPtr.Zero, resultMem = IntPtr.Zero, excepMem = IntPtr.Zero;
+            try
+            {
+                var count = attempt.Third == 2 ? 2 : 3;
+                argsMem = Marshal.AllocHGlobal(VariantSize * count);
+                var idx = 0;
+                if (attempt.Third == 0) WriteVariant(argsMem + idx++ * VariantSize, VtError, i: DispEParamNotFound);
+                else if (attempt.Third == 1) WriteVariant(argsMem + idx++ * VariantSize, VtNull);
+                WriteVariant(argsMem + idx++ * VariantSize, VtI4, i: _retrievalType);
+
+                if (attempt.TimeVt == VtBstr)
+                {
+                    bstr = Marshal.StringToBSTR(timeText);
+                    WriteVariant(argsMem + idx * VariantSize, VtBstr, ptrValue: bstr);
+                }
+                else if (attempt.TimeVt == VtDate) WriteVariant(argsMem + idx * VariantSize, VtDate, d: oa);
+                else WriteVariant(argsMem + idx * VariantSize, VtR8, d: oa);
+
+                resultMem = Marshal.AllocHGlobal(VariantSize);
+                for (var k = 0; k < VariantSize; k++) Marshal.WriteByte(resultMem, k, 0);
+                excepMem = Marshal.AllocHGlobal(IntPtr.Size * 8);
+
+                var dp = new DispParams { rgvarg = argsMem, rgdispidNamedArgs = IntPtr.Zero, cArgs = count, cNamedArgs = 0 };
+                hr = dispatch.Invoke(dispid, ref iidNull, 0x0409, 1, ref dp, resultMem, excepMem, out var argErr);
+                if (hr >= 0)
+                {
+                    var vt = Marshal.ReadInt16(resultMem, 0);
+                    if (vt == VtEmpty || vt == VtNull) return null!;
+                    var p = IntPtr.Size == 8 ? Marshal.ReadIntPtr(resultMem, 8) : new IntPtr(Marshal.ReadInt32(resultMem, 8));
+                    if (p == IntPtr.Zero) return null!;
+                    try { return Marshal.GetObjectForIUnknown(p); }
+                    finally { Marshal.Release(p); }
+                }
+                var timeKind = attempt.TimeVt == VtBstr ? "str" : attempt.TimeVt == VtDate ? "date" : "r8";
+                errors.Add($"{HrText(hr)} (argErr={argErr}, args={count}, time={timeKind}, third={attempt.Third})");
+            }
+            catch (Exception ex)
+            {
+                errors.Add(Flatten(ex));
+            }
+            finally
+            {
+                if (bstr != IntPtr.Zero) Marshal.FreeBSTR(bstr);
+                if (argsMem != IntPtr.Zero) Marshal.FreeHGlobal(argsMem);
+                if (resultMem != IntPtr.Zero) Marshal.FreeHGlobal(resultMem);
+                if (excepMem != IntPtr.Zero) Marshal.FreeHGlobal(excepMem);
+            }
+        }
+
+        throw new PiException("ArcValue не вызвался: " + string.Join(" | ", errors.Distinct().Take(4)));
     }
 
     public double? ReadValueAt(string tag, DateTime moment)
@@ -673,7 +786,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
     }
 }
 
-/// <summary>Константы PI SDK. rtAtOrBefore: сначала пробуем взять из interop-сборки PISDK, иначе значение 2.</summary>
+/// <summary>Константы PI SDK. rtAtOrBefore = 1 (проверено по Interop.PISDK: rtAtOrBefore=1, rtAtOrAfter=2).</summary>
 internal static class PiSdkConstants
 {
     public static int RtAtOrBefore()
@@ -692,6 +805,6 @@ internal static class PiSdkConstants
         {
             // interop-сборки нет — берём известное значение enum PI SDK
         }
-        return 2;
+        return 1;
     }
 }
