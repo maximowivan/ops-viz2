@@ -698,12 +698,18 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         // (тип времени, третий аргумент: MISSING / null / нет совсем)
         var attempts = new (short TimeVt, int Third)[]
         {
-            (VtDate, 0),   // 0 = DISP_E_PARAMNOTFOUND
+            (VtDate, 3),   // 3 = VT_DISPATCH nullptr (как asynchStatus=None в python-примерах)
+            (VtDate, 0),   // 0 = DISP_E_PARAMNOTFOUND (missing)
             (VtDate, 1),   // 1 = VT_NULL
-            (VtDate, 2),   // 2 = не передавать третий
+            (VtDate, 2),   // 2 = не передавать третий (2 аргумента)
+            (VtBstr, 3),
             (VtBstr, 0),
             (VtBstr, 1),
+            (VtBstr, 2),
+            (VtR8, 3),
             (VtR8, 0),
+            (VtR8, 1),
+            (VtR8, 2),
         };
 
         var errors = new List<string>();
@@ -717,6 +723,7 @@ internal sealed class PiSdkComPiReader : IPiPointReader
                 var idx = 0;
                 if (attempt.Third == 0) WriteVariant(argsMem + idx++ * VariantSize, VtError, i: DispEParamNotFound);
                 else if (attempt.Third == 1) WriteVariant(argsMem + idx++ * VariantSize, VtNull);
+                else if (attempt.Third == 3) WriteVariant(argsMem + idx++ * VariantSize, VtDispatch, ptrValue: IntPtr.Zero);
                 WriteVariant(argsMem + idx++ * VariantSize, VtI4, i: _retrievalType);
 
                 if (attempt.TimeVt == VtBstr)
