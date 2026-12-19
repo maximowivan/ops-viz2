@@ -768,6 +768,20 @@ internal sealed class PiSdkComPiReader : IPiPointReader
         throw new PiException("ArcValue не вызвался: " + string.Join(" | ", errors.Distinct().Take(4)));
     }
 
+    // --- раннее связывание через vtable интерфейса _PIData (IID из Interop.PISDK) ---
+    // Слот 12 в vtable — ArcValue (после IUnknown и 12 методов свойств _PIData).
+    // Методы-заглушки стоят только чтобы занять слоты; вызывается только ArcValue.
+    [ComImport, Guid("1CB86961-CE23-11D2-BF1D-0060B0290178"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPIDataVtable
+    {
+        [PreserveSig] int Slot0(); [PreserveSig] int Slot1(); [PreserveSig] int Slot2(); [PreserveSig] int Slot3();
+        [PreserveSig] int Slot4(); [PreserveSig] int Slot5(); [PreserveSig] int Slot6(); [PreserveSig] int Slot7();
+        [PreserveSig] int Slot8(); [PreserveSig] int Slot9(); [PreserveSig] int Slot10(); [PreserveSig] int Slot11();
+        [return: MarshalAs(UnmanagedType.Interface)]
+        object ArcValue([In, MarshalAs(UnmanagedType.Struct)] object timeStamp, [In] int mode,
+            [In, MarshalAs(UnmanagedType.Interface)] object? asynchStatus);
+    }
+
     public double? ReadValueAt(string tag, DateTime moment)
     {
         try
@@ -777,7 +791,31 @@ internal sealed class PiSdkComPiReader : IPiPointReader
             if (point is null) throw new PiException("тег не найден: " + tag);
             dynamic dataDynamic = point.Data;
             object data = (object)dataDynamic;
-            var value = InvokeArcValue(data, moment);
+
+            object? value = null;
+            string? vtableError = null;
+            try
+            {
+                value = ((IPIDataVtable)data).ArcValue(moment, _retrievalType, null);
+            }
+            catch (Exception ex)
+            {
+                vtableError = Flatten(ex);
+            }
+
+            if (value is null)
+            {
+                try
+                {
+                    value = InvokeArcValue(data, moment);
+                }
+                catch (PiException ex)
+                {
+                    throw new PiException((vtableError is not null ? "vtable: " + vtableError + "; " : "") + ex.Message, ex);
+                }
+            }
+            if (value is null) throw new PiException("ArcValue вернул null");
+
             var raw = value.GetType().InvokeMember("Value", BindingFlags.GetProperty, null, value, null);
             return raw is null or DBNull ? null : Convert.ToDouble(raw, CultureInfo.InvariantCulture);
         }

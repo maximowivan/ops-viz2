@@ -1,5 +1,16 @@
 # OpsViz 2 — история версий
 
+## 2.1.4 — 2026-12-19
+
+- `ArcValue` теперь вызывается **ранним связыванием через vtable** интерфейса `_PIData`
+  (IID `1CB86961-CE23-11D2-BF1D-0060B0290178` из Interop.PISDK): в vtable после IUnknown
+  слоты свойств 0–11, `ArcValue` — слот 12. Это тот же путь, которым пользуется рабочий
+  C#-пример `point.Data.ArcValue(tempTime, RetrievalTypeConstants.rtAtOrBefore)` —
+  без IDispatch и его проверки типов вариантов. Время передаётся как `object` (VARIANT),
+  режим `rtAtOrBefore = 1`, `asynchStatus = null`.
+- Если vtable-вызов не сработает, остаётся прежний перебор через IDispatch (2.1.3);
+  в тексте ошибки показываются обе причины (vtable + IDispatch).
+
 ## 2.1.3 — 2026-12-19
 
 Разбор `DISP_E_TYPEMISMATCH` из 2.1.2 (pitest с рабочей машины: `argErr=0, args=3`).
