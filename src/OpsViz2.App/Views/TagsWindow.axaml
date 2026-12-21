@@ -2,34 +2,73 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="OpsViz2.Views.TagsWindow"
         Title="Теги по отмеченным операциям"
-        Width="1200" Height="720"
+        Width="1560" Height="840"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource SurfaceBrush}">
   <DockPanel>
     <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
             BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="10,7">
       <WrapPanel>
-        <Button x:Name="ReadButton" Content="Читать значения PI" Click="ReadPi_Click" Padding="10,5" />
-        <Button Content="Сохранить CSV" Click="Export_Click" Padding="10,5" Margin="6,0,0,0" />
-        <Button Content="Копировать (для Excel)" Click="Copy_Click" Padding="10,5" Margin="6,0,0,0" />
+        <Button x:Name="ReadButton" Content="Читать значения PI" Click="ReadMain_Click" Padding="10,5" />
+        <Button Content="Сохранить CSV" Click="ExportMain_Click" Padding="10,5" Margin="6,0,0,0" />
+        <Button Content="Копировать (для Excel)" Click="CopyMain_Click" Padding="10,5" Margin="6,0,0,0" />
         <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
       </WrapPanel>
     </Border>
-    <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" Padding="10,6"
-            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0">
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="«Читать значения PI» запрашивает значение тега на каждый момент времени (AF SDK, если установлен; иначе PI SDK COM — только в x86-сборке). Если PI недоступен, таблица остаётся для выгрузки CSV в DataLink. Цепочка — как раскрылись связи тегов через операции (аналог findrecursive из VBA)." />
-    </Border>
-    <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
-              CanUserSortColumns="True" CanUserResizeColumns="True" SelectionMode="Extended"
-              GridLinesVisibility="Horizontal" Background="{StaticResource PanelBrush}"
-              RowBackground="{StaticResource PanelBrush}" FontSize="12" BorderThickness="0">
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="Тег" Binding="{Binding Tag, Mode=OneWay}" Width="260" />
-        <DataGridTextColumn Header="Момент времени" Binding="{Binding Time, Mode=OneWay}" Width="160" />
-        <DataGridTextColumn Header="Значение PI" Binding="{Binding Value, Mode=OneWay}" Width="110" />
-        <DataGridTextColumn Header="Цепочка" Binding="{Binding Chain, Mode=OneWay}" Width="*" />
-      </DataGrid.Columns>
-    </DataGrid>
+
+    <TabControl>
+      <TabItem Header="Операции и теги (для разбора)">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="10,8,10,6" TextWrapping="Wrap"
+                     Text="По каждой отмеченной операции — две строки: тег источника и тег приёмника. «Масса» — масса стороны в операции; «Δ тега» — значения PI на конец минус на начало операции; «Масса − Δ» — насколько масса операции расходится с изменением показаний тега. «Признак» — почему операция в разборе: нет массы, нулевая масса, расхождение. Пустые ячейки значений — нажмите «Читать значения PI»." />
+          <DataGrid x:Name="MainGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                    CanUserSortColumns="True" CanUserResizeColumns="True"
+                    SelectionMode="Extended"
+                    GridLinesVisibility="Horizontal" Background="{StaticResource PanelBrush}"
+                    RowBackground="{StaticResource PanelBrush}" FontSize="12" BorderThickness="0">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Время операции" Binding="{Binding Time, Mode=OneWay}" Width="115" />
+              <DataGridTextColumn Header="Операция (источник → приёмник)" Binding="{Binding Operation, Mode=OneWay}" Width="*" MinWidth="220" />
+              <DataGridTextColumn Header="Сторона" Binding="{Binding Side, Mode=OneWay}" Width="80" />
+              <DataGridTextColumn Header="Тег" Binding="{Binding Tag, Mode=OneWay}" Width="220" />
+              <DataGridTextColumn Header="Масса" Binding="{Binding Mass, Mode=OneWay}" Width="80" />
+              <DataGridTextColumn Header="На начало" Binding="{Binding StartValue, Mode=OneWay}" Width="95" />
+              <DataGridTextColumn Header="На конец" Binding="{Binding EndValue, Mode=OneWay}" Width="95" />
+              <DataGridTextColumn Header="Δ тега" Binding="{Binding DeltaValue, Mode=OneWay}" Width="90" />
+              <DataGridTextColumn Header="Масса − Δ" Binding="{Binding MassMinusDelta, Mode=OneWay}" Width="90" />
+              <DataGridTextColumn Header="Признак" Binding="{Binding Issue, Mode=OneWay}" Width="150" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Связанные теги (цепочки)">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
+                  BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="8,6">
+            <WrapPanel>
+              <Button x:Name="ReadChainButton" Content="Читать значения PI" Click="ReadChain_Click" Padding="10,5" />
+              <Button Content="Сохранить CSV" Click="ExportChain_Click" Padding="10,5" Margin="6,0,0,0" />
+              <Button Content="Копировать (для Excel)" Click="CopyChain_Click" Padding="10,5" Margin="6,0,0,0" />
+              <TextBlock x:Name="ChainHintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
+            </WrapPanel>
+          </Border>
+          <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="10,8" TextWrapping="Wrap"
+                     Text="Необязательный шаг: теги соседних операций, связанные с тегами отмеченных через цепочку перекачек (аналог findrecursive из Excel). Обычно для разбора заявки достаточно вкладки «Операции и теги»." />
+          <DataGrid x:Name="ChainGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                    CanUserSortColumns="True" CanUserResizeColumns="True"
+                    SelectionMode="Extended"
+                    GridLinesVisibility="Horizontal" Background="{StaticResource PanelBrush}"
+                    RowBackground="{StaticResource PanelBrush}" FontSize="12" BorderThickness="0">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Тег" Binding="{Binding Tag, Mode=OneWay}" Width="280" />
+              <DataGridTextColumn Header="Момент времени" Binding="{Binding Time, Mode=OneWay}" Width="170" />
+              <DataGridTextColumn Header="Значение PI" Binding="{Binding Value, Mode=OneWay}" Width="120" />
+              <DataGridTextColumn Header="Цепочка" Binding="{Binding Chain, Mode=OneWay}" Width="*" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
   </DockPanel>
 </Window>

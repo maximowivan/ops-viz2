@@ -3,7 +3,7 @@
         xmlns:ctrl="using:OpsViz2.Controls"
         x:Class="OpsViz2.Views.TrendWindow"
         Title="Тренд по отмеченным операциям"
-        Width="1250" Height="760"
+        Width="1460" Height="840"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource SurfaceBrush}">
   <DockPanel>
@@ -11,7 +11,8 @@
             BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="10,7">
       <WrapPanel>
         <Button x:Name="ReadButton" Content="Читать из PI" Click="Read_Click" Padding="10,5" />
-        <Button Content="Сохранить CSV" Click="SaveCsv_Click" Padding="10,5" Margin="6,0,0,0" />
+        <Button Content="Сбросить масштаб" Click="ResetZoom_Click" Padding="10,5" Margin="6,0,0,0" />
+        <Button Content="Сохранить CSV (выбранные)" Click="SaveCsv_Click" Padding="10,5" Margin="6,0,0,0" />
         <TextBlock x:Name="PeriodText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
         <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
       </WrapPanel>
@@ -19,8 +20,41 @@
     <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" Padding="10,6"
             BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,1,0,0">
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Значения читаются из PI (AF SDK, если установлен, иначе PI SDK COM — для него нужна 32-битная (x86) сборка приложения). Кривая — выборка на момент времени (последнее записанное не позднее момента, как rtAtOrBefore в макросе)." />
+                 Text="Слева отметьте теги — на графике будут только выбранные. Наведение мышью: время и значения всех выбранных тегов; выделение мышью по графику: зум по времени; колесо: масштаб; правая кнопка: сдвиг; двойной клик: сброс. Значения читаются из PI на равномерные моменты (последнее записанное не позднее момента)." />
     </Border>
-    <ctrl:TrendChart x:Name="Chart" />
+
+    <Grid ColumnDefinitions="310,5,*">
+      <Border Grid.Column="0" Background="{StaticResource PanelBrush}"
+              BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,1,0">
+        <DockPanel Margin="8">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Теги отмеченных операций" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,6" />
+            <TextBox x:Name="FilterBox" Watermark="Фильтр по имени тега" Margin="0,0,0,6" TextChanged="FilterBox_TextChanged" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+              <Button Content="Все" Click="SelectAllTags_Click" Padding="8,3" FontSize="11.5" />
+              <Button Content="Ничего" Click="ClearTags_Click" Padding="8,3" FontSize="11.5" Margin="5,0,0,0" />
+              <Button Content="Первые 3" Click="SelectFirstTags_Click" Padding="8,3" FontSize="11.5" Margin="5,0,0,0" />
+            </StackPanel>
+            <TextBlock x:Name="TagCountText" Classes="muted" Margin="0,0,0,4" />
+          </StackPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="TagList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Checked="TagCheck_Changed" Unchecked="TagCheck_Changed" Margin="0,1">
+                    <StackPanel Orientation="Horizontal">
+                      <Border Width="12" Height="4" Background="{Binding Brush}" VerticalAlignment="Center" Margin="0,0,6,0" CornerRadius="2" />
+                      <TextBlock Text="{Binding ShortTag}" FontSize="11.5" VerticalAlignment="Center" ToolTip.Tip="{Binding Tag}" />
+                    </StackPanel>
+                  </CheckBox>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" Background="{StaticResource BorderBrush2}" />
+      <ctrl:TrendChart Grid.Column="2" x:Name="Chart" />
+    </Grid>
   </DockPanel>
 </Window>

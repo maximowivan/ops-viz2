@@ -133,7 +133,7 @@ public partial class MainWindow : Window
         }
 
         _tagsWindow?.Close();
-        _tagsWindow = new TagsWindow(_vm.CollectTagSamples(), _vm.PiServer);
+        _tagsWindow = new TagsWindow(_vm.CollectTagSamples(), _vm.MarkedOperations(), _vm.PiServer);
         _tagsWindow.Closed += (_, _) => _tagsWindow = null;
         _tagsWindow.Show();
         _tagsWindow.Activate();
@@ -148,7 +148,13 @@ public partial class MainWindow : Window
             return;
         }
         var range = _vm.EffectiveRange();
-        var window = new TrendWindow(_vm.CollectTagSamples(), range.From, range.To, _vm.PiServer);
+        var tags = _vm.MarkedOperations()
+            .SelectMany(o => new[] { o.SourceTag, o.ReceiverTag })
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var window = new TrendWindow(tags, range.From, range.To, _vm.PiServer);
         window.Show();
         window.Activate();
     }
