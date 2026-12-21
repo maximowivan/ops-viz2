@@ -15,7 +15,7 @@
       </WrapPanel>
     </Border>
     <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True"
-              CanUserSortColumns="True" SelectionMode="Extended"
+              CanUserSortColumns="True" CanUserResizeColumns="True" MinColumnWidth="24" SelectionMode="Extended"
               GridLinesVisibility="Horizontal" Background="{StaticResource PanelBrush}"
               RowBackground="{StaticResource PanelBrush}" FontSize="12" BorderThickness="0">
       <DataGrid.Columns>

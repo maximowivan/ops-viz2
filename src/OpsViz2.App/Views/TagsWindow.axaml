@@ -6,19 +6,18 @@
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource SurfaceBrush}">
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
-            BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="10,7">
-      <WrapPanel>
-        <Button x:Name="ReadButton" Content="Читать значения PI" Click="ReadMain_Click" Padding="10,5" />
-        <Button Content="Сохранить CSV" Click="ExportMain_Click" Padding="10,5" Margin="6,0,0,0" />
-        <Button Content="Копировать (для Excel)" Click="CopyMain_Click" Padding="10,5" Margin="6,0,0,0" />
-        <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
-      </WrapPanel>
-    </Border>
-
     <TabControl>
       <TabItem Header="Операции и теги (для разбора)">
         <DockPanel>
+          <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}"
+                  BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="8,6">
+            <WrapPanel>
+              <Button x:Name="ReadButton" Content="Читать значения PI" Click="ReadMain_Click" Padding="10,5" />
+              <Button Content="Сохранить CSV" Click="ExportMain_Click" Padding="10,5" Margin="6,0,0,0" />
+              <Button Content="Копировать (для Excel)" Click="CopyMain_Click" Padding="10,5" Margin="6,0,0,0" />
+              <TextBlock x:Name="HintText" Classes="muted" VerticalAlignment="Center" Margin="12,0,0,0" />
+            </WrapPanel>
+          </Border>
           <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="10,8,10,6" TextWrapping="Wrap"
                      Text="По каждой отмеченной операции — две строки: тег источника и тег приёмника. «Масса» — масса стороны в операции; «Δ тега» — значения PI на конец минус на начало операции; «Масса − Δ» — насколько масса операции расходится с изменением показаний тега. «Признак» — почему операция в разборе: нет массы, нулевая масса, расхождение. Пустые ячейки значений — нажмите «Читать значения PI»." />
           <DataGrid x:Name="MainGrid" AutoGenerateColumns="False" IsReadOnly="True"
